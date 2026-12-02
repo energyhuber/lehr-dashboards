@@ -23,9 +23,14 @@ import streamlit.components.v1 as components
 import sim
 
 ORDNER = Path(__file__).parent
-st.set_page_config(page_title="Photovoltaik interaktiv", page_icon="☀️", layout="wide")
+KURS = bool(st.session_state.get("kurs_modus"))   # eingebettet in die Kurs-App?
+if not KURS:
+    st.set_page_config(page_title="Photovoltaik interaktiv", page_icon="☀️", layout="wide")
 
-LANG = st.sidebar.radio("Sprache / Language", ["Deutsch", "English"], horizontal=True)
+if KURS:
+    LANG = st.session_state.get("kurs_lang", "Deutsch")
+else:
+    LANG = st.sidebar.radio("Sprache / Language", ["Deutsch", "English"], horizontal=True)
 DE = LANG == "Deutsch"
 
 
@@ -51,7 +56,7 @@ def animation(js_datei: str, cfg: dict, hoehe: int, leiste: bool = True, caption
     html = (CSS + ('<div id="bar"></div>' if leiste else "") + ('<div id="cap"></div>' if caption else "")
             + f'<canvas id="cv" style="height:{hoehe}px"></canvas>'
             + f"<script>const C = {json.dumps(cfg)};\n{js}</script>")
-    extra = (44 if leiste else 0) + (66 if caption else 0)
+    extra = (76 if leiste else 0) + (66 if caption else 0)     # Leiste darf auf schmalen Schirmen umbrechen
     components.html(html, height=hoehe + extra + 12)
 
 

@@ -16,10 +16,15 @@ import plotly.graph_objects as go
 import streamlit as st
 import streamlit.components.v1 as components
 
-st.set_page_config(page_title="Betz-Gesetz", page_icon="🌬️", layout="wide")
+KURS = bool(st.session_state.get("kurs_modus"))   # eingebettet in die Kurs-App?
+if not KURS:
+    st.set_page_config(page_title="Betz-Gesetz", page_icon="🌬️", layout="wide")
 
 # ---------------------------------------------------------------- Sprache
-LANG = st.sidebar.radio("Sprache / Language", ["Deutsch", "English"], horizontal=True)
+if KURS:
+    LANG = st.session_state.get("kurs_lang", "Deutsch")
+else:
+    LANG = st.sidebar.radio("Sprache / Language", ["Deutsch", "English"], horizontal=True)
 DE = LANG == "Deutsch"
 
 
