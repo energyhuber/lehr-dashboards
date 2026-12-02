@@ -5,7 +5,7 @@ Jeder Unterordner ist eine eigenständige App mit eigener `requirements.txt`.
 
 ## Kurs-Dashboard Energiesysteme
 
-**https://energiesysteme.streamlit.app** – alle Abschnitte des Kurses in einer App ([`energiesysteme/`](energiesysteme/)):
+**https://energysystems.streamlit.app** (auch https://thi-energy.streamlit.app) – alle Abschnitte des Kurses in einer App ([`energiesysteme/`](energiesysteme/)):
 Grundlagen · Thermische Kraftwerke · Wind · Photovoltaik · Wirtschaftlichkeit · Strommärkte.
 Wind und Photovoltaik binden die Einzel-Apps `betz/` und `pv/` ein – es gibt nur eine Codebasis,
 die Einzel-Adressen unten funktionieren weiter. Abschnitte ohne Inhalt sind als Platzhalter angelegt.
