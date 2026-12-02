@@ -22,9 +22,11 @@ ABSCHNITTE = [
      t("pn-Übergang, Bandlücke, MPP-Tracker, Auslegung mit Speicher, Energieflüsse",
        "p-n junction, band gap, MPP tracker, sizing with storage, energy flows"), True),
     ("seiten/wirtschaftlichkeit.py", "💶", t("Wirtschaftlichkeit", "Economics"),
-     t("Stromgestehungskosten (LCOE), Technologievergleich", "Levelised cost of electricity (LCOE), technology comparison"), False),
+     t("Wert des Geldes (Experiment), Kapitalwert, Annuität, LCOE-Rechner, Übungen",
+       "Time value of money (experiment), NPV, annuity, LCOE calculator, exercises"), True),
     ("seiten/strommaerkte.py", "📈", t("Strommärkte", "Electricity markets"),
-     t("Merit Order, Day-Ahead-Preise, Marktwerte", "Merit order, day-ahead prices, market values"), False),
+     t("Angebot & Nachfrage, Merit Order, Dispatch-Simulation, Marktwert von Wind & PV",
+       "Supply & demand, merit order, dispatch simulation, market value of wind & PV"), True),
 ]
 
 spalten = st.columns(3)

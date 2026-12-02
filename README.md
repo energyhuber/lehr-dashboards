@@ -10,6 +10,12 @@ Grundlagen · Thermische Kraftwerke · Wind · Photovoltaik · Wirtschaftlichkei
 Wind und Photovoltaik binden die Einzel-Apps `betz/` und `pv/` ein – es gibt nur eine Codebasis,
 die Einzel-Adressen unten funktionieren weiter. Abschnitte ohne Inhalt sind als Platzhalter angelegt.
 
+- **Wirtschaftlichkeit:** Experiment zum Wert des Geldes, Kapitalwert/Annuität/interner Zinsfuß,
+  LCOE-Rechner mit Technologievergleich und Sensitivitäten, Übungen mit Lösungsweg, Quiz.
+- **Strommärkte:** Angebot & Nachfrage (Monopol, externe Effekte), Grenzkosten & Gebot, Merit Order,
+  stündliche Dispatch-Simulation (Profile 2017 aus `energiesysteme/daten/`), Marktwert von Wind & PV, Marktdesign.
+- Rechenkern ohne Streamlit: `energiesysteme/oeko.py`.
+
 ## Einzel-Apps
 
 | Dashboard | Online | Ordner |
