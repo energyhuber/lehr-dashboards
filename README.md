@@ -24,6 +24,7 @@ die Einzel-Adressen unten funktionieren weiter. Abschnitte ohne Inhalt sind als 
 | Gebäudeenergietechnik: Jahresbilanz, typische Wochen, Auslegung | https://gebaeudeenergie.streamlit.app | [`gebaeude/`](gebaeude/) |
 | Photovoltaik: pn-Übergang, Photon → Strom, Kennlinie & MPP-Tracker, Auslegung mit/ohne Speicher, Energieflüsse | https://pv-verstehen.streamlit.app | [`pv/`](pv/) |
 | Gebäudeenergietechnik plus: Kosten, Studie JAZ, flexible Strompreise, optimierte Auslegung | https://gebaeudeenergie-plus.streamlit.app | [`gebaeude-erweitert/`](gebaeude-erweitert/) |
+| Kühlvarianten: passive Kühlung vs. PV + Kompressionskälte vs. Fernwärme + Absorptionskälte (Gebäudesimulation Mai–Sep.) | – | [`kuehlung/`](kuehlung/) |
 
 ## Lokal starten
 
