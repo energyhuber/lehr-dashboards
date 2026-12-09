@@ -7,6 +7,7 @@ import streamlit as st
 
 from kurs import de, t
 from quiz import selbsttest
+from schemata import dampfkraftwerk, gasturbine, legende, zeige as schema
 
 
 def layout(fig, hoehe=400, **kw):
@@ -62,7 +63,7 @@ with tabs[0]:
     c1, c2 = st.columns([1.3, 1])
     with c1:
         zeige = LK.drop(columns=["lo", "hi"]).assign(**{t("η real", "η real"): [
-            f"{a:.0f}–{b:.0f} %" if a != b else f"≈ {a:.0f} %" if a == a else "–" for a, b in zip(LK["lo"], LK["hi"])]})
+            "–" if a != a else f"{a:.0f}–{b:.0f} %" if a != b else f"≈ {a:.0f} %" for a, b in zip(LK["lo"], LK["hi"])]})
         st.dataframe(zeige, hide_index=True, width="stretch")
         st.caption(t("Wirkungsgrade laut Vorlesungsfolien (bezogen auf den Heizwert).",
                      "Efficiencies per lecture slides (based on the lower heating value)."))
@@ -102,7 +103,10 @@ def s_dampf(tc):
 
 
 with tabs[1]:
-    st.subheader(t("Clausius-Rankine-Prozess", "Rankine cycle"))
+    st.subheader(t("So ist ein Kohlekraftwerk aufgebaut", "How a coal power plant works"))
+    schema(dampfkraftwerk("kohle"))
+    legende()
+    st.subheader(t("Der Kreisprozess dahinter: Clausius-Rankine", "The cycle behind it: Rankine"))
     c1, c2 = st.columns([1, 1.6])
     with c1:
         st.markdown(t(
@@ -188,6 +192,10 @@ with tabs[1]:
 # 3  Gasturbine & GuD
 # ==============================================================================================
 with tabs[2]:
+    bild = st.segmented_control(t("Anlage", "Plant"), [t("Gasturbine", "Gas turbine"), t("GuD-Kraftwerk", "Combined cycle")],
+                                default=t("GuD-Kraftwerk", "Combined cycle"), key="th_bild_gt") or t("GuD-Kraftwerk", "Combined cycle")
+    schema(gasturbine(gud=bild == t("GuD-Kraftwerk", "Combined cycle")))
+    legende()
     c1, c2 = st.columns(2)
     with c1:
         st.subheader(t("Gasturbine (Joule-/Brayton-Prozess)", "Gas turbine (Brayton cycle)"))
@@ -270,6 +278,13 @@ with tabs[3]:
         "A CHP plant (cogeneration plant, CHP unit) generates power **and** uses the waste heat as district or process heat. "
         "The electrical efficiency drops slightly (higher condensing temperature), but the **fuel utilisation** rises strongly. "
         "The comparison is **separate generation** in a power plant and a boiler:"))
+    schema(dampfkraftwerk("kohle", "fernwaerme"))
+    st.caption(t("Statt im Kühlturm wird die Kondensationswärme im Heizkondensator an das Fernwärmenetz abgegeben. "
+                 "Dafür kondensiert der Dampf bei höherer Temperatur (≈ 100 °C statt 35 °C) – etwas weniger Strom, "
+                 "aber viel mehr genutzte Energie.",
+                 "Instead of the cooling tower, the condensation heat goes to the district heating network via the heating "
+                 "condenser. The steam therefore condenses at a higher temperature (≈ 100 °C instead of 35 °C) – slightly "
+                 "less power, but much more energy used."))
     st.latex(r"\omega = \eta_\text{el} + \eta_\text{th} \qquad "
              r"\text{PEE} = 1 - \frac{1}{\dfrac{\eta_\text{th}}{\eta_\text{th,ref}} + \dfrac{\eta_\text{el}}{\eta_\text{el,ref}}}")
     c1, c2 = st.columns([1, 1.6])
@@ -362,6 +377,10 @@ with tabs[4]:
 # ==============================================================================================
 with tabs[5]:
     st.subheader(t("Kernenergie: Energie aus der Bindungsenergie", "Nuclear power: energy from binding energy"))
+    typ = st.segmented_control(t("Reaktortyp", "Reactor type"), ["DWR / PWR", "SWR / BWR"], default="DWR / PWR",
+                               key="th_rtyp") or "DWR / PWR"
+    schema(dampfkraftwerk("dwr" if typ.startswith("DWR") else "swr"))
+    legende()
     c1, c2 = st.columns([1.2, 1])
     with c1:
         st.markdown(t(
