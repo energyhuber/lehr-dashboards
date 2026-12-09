@@ -577,15 +577,15 @@ with tabs[3]:
 # 5  Marktwert & Kannibalisierung
 # ==============================================================================================
 with tabs[4]:
-    st.subheader(t("Wind und Sonne machen sich selbst die Preise kaputt", "Wind and sun destroy their own prices"))
+    st.subheader(t("Marktwert von Wind und PV: Was ist der Strom zur Einspeisezeit wert?", "Market value of wind and PV: what is the power worth when it is generated?"))
     st.latex(r"MW_i = \frac{\sum_t p_t \, E_{i,t}}{\sum_t E_{i,t}} \qquad WF_i = \frac{MW_i}{\bar p}")
     st.markdown(t(
         "Der **Marktwert** MW ist der mit der Erzeugung gewichtete Strompreis, der **Wertfaktor** WF setzt ihn ins "
         "Verhältnis zum Durchschnittspreis. Weil PV mittags überall gleichzeitig einspeist, senkt sie genau dann den "
-        "Preis (**Merit-Order-Effekt**) – je mehr PV, desto weniger ist ihr Strom wert (Hirth 2013).",
+        "Preis (**Merit-Order-Effekt**) – davon profitieren alle Verbraucher. Mit wachsendem PV-Anteil sinkt dadurch ihr Marktwert (Hirth 2013) – und Speicher, flexible Verbraucher und Netze, die den günstigen Strom aufnehmen, werden umso wertvoller.",
         "The **market value** MV is the generation-weighted electricity price; the **value factor** VF relates it to "
         "the average price. Because PV feeds in everywhere at noon at the same time, it lowers the price exactly then "
-        "(**merit-order effect**) – the more PV, the less its electricity is worth (Hirth 2013)."))
+        "(**merit-order effect**) – which benefits all consumers. As the PV share grows, its market value therefore falls (Hirth 2013) – and storage, flexible consumers and grids that absorb the cheap power become all the more valuable."))
 
     @st.cache_data(show_spinner=False)
     def wertfaktoren(technik, mo_json, won, woff, pv, flex):
