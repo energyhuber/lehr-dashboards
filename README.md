@@ -49,4 +49,4 @@ streamlit run betz/app.py
 
 Jede App wird in Streamlit Cloud aus diesem Repo angelegt, Branch `main`, Datei z. B. `betz/app.py`.
 Jeder Push auf `main` aktualisiert alle Apps automatisch.
-| PtX-Kosten: Strom → H₂ → Ammoniak / Methanol / E-Kerosin, Vergleich mit fossiler Referenz, Strompreis-VLS-Karte | (wird nach Deployment ergänzt) | [`ptx/`](ptx/) |
+| PtX-Kosten: Strom → H₂ → Ammoniak / Methanol / E-Kerosin, Vergleich mit fossiler Referenz, Strompreis-VLS-Karte | https://ptx-kosten.streamlit.app | [`ptx/`](ptx/) |
