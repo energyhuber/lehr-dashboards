@@ -32,7 +32,8 @@ def profile():
 KW_NAMEN = {"Kernenergie": "Nuclear", "Braunkohle": "Lignite", "Steinkohle neu": "Hard coal new",
             "Steinkohle alt": "Hard coal old", "GuD": "CCGT", "Gasturbine": "Gas turbine", "Öl": "Oil",
             "Wind Onshore": "Wind onshore", "Wind Offshore": "Wind offshore", "Solar PV": "Solar PV",
-            "Bio/Wasser": "Bio/hydro", "Erneuerbare": "Renewables"}
+            "Bio/Wasser": "Bio/hydro", "Erneuerbare": "Renewables",
+            "Batterie": "Battery", "Lastmanagement": "Demand response", "Ungedeckt": "Unserved"}
 
 
 def kw(name):
@@ -42,18 +43,28 @@ def kw(name):
 # ----------------------------------------------------------------------------------------------
 # Marktumfeld in der Seitenleiste (gilt für Merit Order, Dispatch und Marktwert)
 # ----------------------------------------------------------------------------------------------
+# Leistungen der fossilen Klassen in GW (installiert); Kernenergie = verfügbare GW
+_FOSSIL_2017 = dict(braun_gw=23.0, skneu_gw=7.9, skalt_gw=25.2, gud_gw=17.6, gt_gw=10.3, oel_gw=7.2)
 SZENARIEN = {
-    "2017": dict(co2=6, gas=17, kohle=9, braun=3, kern=10.8, kohle_pct=100, won=50, woff=5, pv=42),
-    t("2022 Gaskrise", "2022 gas crisis"): dict(co2=80, gas=130, kohle=40, braun=4, kern=4.0, kohle_pct=95,
-                                                won=58, woff=8, pv=66),
-    t("heute (ca. 2025)", "today (approx. 2025)"): dict(co2=75, gas=35, kohle=12, braun=4, kern=0.0,
-                                                         kohle_pct=75, won=64, woff=9, pv=105),
+    "2017": dict(co2=6, gas=17, kohle=9, braun=3, kern=10.8, **_FOSSIL_2017, won=50, woff=5, pv=42,
+                 batt_gw=0.0, batt_h=1.5, dsm_gw=0.0),
+    t("2022 Gaskrise", "2022 gas crisis"): dict(co2=80, gas=130, kohle=40, braun=4, kern=4.0, braun_gw=21.9,
+                                                skneu_gw=7.5, skalt_gw=24.0, gud_gw=17.6, gt_gw=10.3, oel_gw=7.2,
+                                                won=58, woff=8, pv=66, batt_gw=1.0, batt_h=1.5, dsm_gw=1.0),
+    t("heute (ca. 2025)", "today (approx. 2025)"): dict(co2=75, gas=35, kohle=12, braun=4, kern=0.0, braun_gw=17.3,
+                                                         skneu_gw=5.9, skalt_gw=18.9, gud_gw=17.6, gt_gw=10.3,
+                                                         oel_gw=4.0, won=64, woff=9, pv=105, batt_gw=3.0, batt_h=1.5,
+                                                         dsm_gw=2.0),
     t("2035: Kohleausstieg, viel EE", "2035: coal exit, lots of RE"): dict(co2=130, gas=30, kohle=12, braun=4,
-                                                                          kern=0.0, kohle_pct=0, won=160,
-                                                                          woff=40, pv=300),
+                                                                          kern=0.0, braun_gw=0.0, skneu_gw=0.0,
+                                                                          skalt_gw=0.0, gud_gw=30.0, gt_gw=15.0,
+                                                                          oel_gw=2.0, won=160, woff=40, pv=300,
+                                                                          batt_gw=25.0, batt_h=3.0, dsm_gw=8.0),
 }
-SZ_KEYS = {"co2": "sm_co2", "gas": "sm_gas", "kohle": "sm_kohle", "braun": "sm_braun", "kern": "sm_kern",
-           "kohle_pct": "sm_kohle_pct", "won": "sm_won", "woff": "sm_woff", "pv": "sm_pv"}
+SZ_KEYS = {k: "sm_" + k for k in SZENARIEN["2017"]}
+KLASSEN_GW = {"Braunkohle": "braun_gw", "Steinkohle neu": "skneu_gw", "Steinkohle alt": "skalt_gw",
+              "GuD": "gud_gw", "Gasturbine": "gt_gw", "Öl": "oel_gw"}
+DSM_PREIS, KNAPPHEIT = 1000.0, 3000.0
 
 
 def szenario_setzen():
@@ -61,8 +72,8 @@ def szenario_setzen():
         st.session_state[SZ_KEYS[k]] = v
 
 
-if "sm_co2" not in st.session_state:
-    st.session_state["sm_szenario"] = list(SZENARIEN)[2]
+if "sm_gud_gw" not in st.session_state:
+    st.session_state.setdefault("sm_szenario", list(SZENARIEN)[2])
     szenario_setzen()
 
 with st.sidebar:
@@ -72,25 +83,40 @@ with st.sidebar:
     p_gas = st.slider(t("Erdgas (€/MWh_th)", "Natural gas (€/MWh_th)"), 5, 200, key="sm_gas")
     p_kohle = st.slider(t("Steinkohle (€/MWh_th)", "Hard coal (€/MWh_th)"), 3, 60, key="sm_kohle")
     p_braun = st.slider(t("Braunkohle (€/MWh_th)", "Lignite (€/MWh_th)"), 1, 15, key="sm_braun")
-    st.markdown(t("**Kraftwerkspark**", "**Power plant fleet**"))
-    kern_gw = st.slider(t("Kernenergie (GW)", "Nuclear (GW)"), 0.0, 20.0, step=0.5, key="sm_kern")
-    kohle_pct = st.slider(t("Kohlekraftwerke (% von 2017)", "Coal plants (% of 2017)"), 0, 100, step=5, key="sm_kohle_pct")
     st.markdown(t("**Erneuerbare (installiert)**", "**Renewables (installed)**"))
     won = st.slider(t("Wind an Land (GW)", "Onshore wind (GW)"), 0, 250, key="sm_won")
     woff = st.slider(t("Wind auf See (GW)", "Offshore wind (GW)"), 0, 80, key="sm_woff")
     pv = st.slider("Photovoltaik (GW)" if de() else "Photovoltaics (GW)", 0, 400, key="sm_pv")
+    with st.expander(t("🏭 Kraftwerkspark (GW installiert)", "🏭 Power plant fleet (GW installed)"), expanded=True):
+        kern_gw = st.slider(t("Kernenergie (GW verfügbar)", "Nuclear (GW available)"), 0.0, 20.0, step=0.5, key="sm_kern")
+        gw = {}
+        for name, k in KLASSEN_GW.items():
+            gw[name] = st.slider(kw(name) + " (GW)", 0.0, 60.0 if name in ("GuD", "Gasturbine") else 30.0,
+                                 step=0.1, key="sm_" + k)
+        st.caption(t("Verfügbarkeit: Kohle 70–75 %, Gas 95 %, Öl 90 % der installierten Leistung.",
+                     "Availability: coal 70–75 %, gas 95 %, oil 90 % of installed capacity."))
+    with st.expander(t("🔋 Flexibilität", "🔋 Flexibility"), expanded=True):
+        batt_gw = st.slider(t("Batterie-Leistung (GW)", "Battery power (GW)"), 0.0, 60.0, step=0.5, key="sm_batt_gw")
+        batt_h = st.slider(t("Batterie-Speicherdauer (h)", "Battery duration (h)"), 0.5, 8.0, step=0.5, key="sm_batt_h")
+        dsm_gw = st.slider(t("Lastmanagement (GW abschaltbar)", "Demand response (GW curtailable)"), 0.0, 20.0,
+                           step=0.5, key="sm_dsm_gw",
+                           help=t(f"Industrie und Gewerbe verzichten bei Knappheit auf Strom – Gebot {DSM_PREIS:.0f} €/MWh.",
+                                  f"Industry and businesses forgo power in scarcity – bid {DSM_PREIS:.0f} €/MWh."))
+FLEX = dict(batt_gw=batt_gw, batt_gwh=batt_gw * batt_h, batt_eta=0.85, dsm_gw=dsm_gw, dsm_preis=DSM_PREIS,
+            preis_knappheit=KNAPPHEIT)
 
 preise = dict(PREISE_MARKT, Erdgas=p_gas, Steinkohle=p_kohle, Braunkohle=p_braun)
 park = PARK.copy()
 kern = park["Kraftwerk"] == "Kernenergie"
 park.loc[kern, "Leistung"], park.loc[kern, "Verfuegbarkeit"] = kern_gw, 1.0      # Regler = verfügbare GW
-kohle = park["Brennstoff"].isin(["Steinkohle", "Braunkohle"])
-park.loc[kohle, "Leistung"] *= kohle_pct / 100
+for name, wert in gw.items():
+    park.loc[park["Kraftwerk"] == name, "Leistung"] = wert
 park = park[park["Leistung"] > 0]
 mo = merit_order(park, preise, co2)
 FARBE = dict(zip(PARK["Kraftwerk"], PARK["Farbe"]))
 FARBE.update({"Wind Onshore": "#4fb3e8", "Wind Offshore": "#2f5aa8", "Solar PV": "#f7c600",
-              "Bio/Wasser": "#2e8b57", "Erneuerbare": "#7cc46b"})
+              "Bio/Wasser": "#2e8b57", "Erneuerbare": "#7cc46b", "Batterie": "#16a085",
+              "Lastmanagement": "#d35400", "Ungedeckt": "#ff0000"})
 
 # ----------------------------------------------------------------------------------------------
 st.title(t("📈 Strommärkte", "📈 Electricity markets"))
@@ -312,7 +338,8 @@ with tabs[2]:
     if nachfrage <= ee_ein:
         preis, grenz = 0.0, "Erneuerbare"
     elif nachfrage > gesamt:
-        preis, grenz = 500.0, t("Knappheit", "scarcity")
+        preis, grenz = ((DSM_PREIS, t("Lastmanagement", "demand response")) if nachfrage <= gesamt + dsm_gw
+                        else (KNAPPHEIT, t("Knappheit", "scarcity")))
     else:
         grenz, preis = next((s[0], s[3]) for s in stufen if s[1] < nachfrage <= s[2] + 1e-9)
     with c2:
@@ -378,31 +405,53 @@ with tabs[3]:
         "(load − renewables) is covered along the merit order, the price is the marginal cost of the last plant. "
         "Set wind, PV, fuel prices and the plant fleet on the left."))
     prof = profile()
-    sim = dispatch(prof, mo, won, woff, pv)
+    sim = dispatch(prof, mo, won, woff, pv, **FLEX)
 
     c1, c2 = st.columns([1, 3])
     with c1:
-        woche = st.slider(t("Kalenderwoche", "Calendar week"), 1, 52, 30, key="ds_woche")
+        st.session_state.setdefault("ds_woche", 30)
+        woche = st.slider(t("Kalenderwoche", "Calendar week"), 1, 52, key="ds_woche")
         zeige_2017 = st.checkbox(t("realen Preis 2017 zeigen", "show real 2017 price"), value=False, key="ds_2017")
+        knapp = (sim["Last"] - sim[["Bio/Wasser", "Wind Onshore", "Wind Offshore", "Solar PV"]].sum(axis=1))
+        st.button(t("🔎 Knappste Woche suchen", "🔎 Find tightest week"), width="stretch",
+                  on_click=lambda wo: st.session_state.update(ds_woche=wo),
+                  args=(int(min(52, knapp.to_numpy()[:52 * 168].argmax() // 168 + 1)),))
     w = sim.iloc[(woche - 1) * 168: woche * 168]
-    fig = make_subplots(specs=[[{"secondary_y": True}]])
+    mit_batt = batt_gw > 0
+    fig = make_subplots(rows=2 if mit_batt else 1, cols=1, shared_xaxes=True, vertical_spacing=0.06,
+                        row_heights=[0.75, 0.25] if mit_batt else [1.0],
+                        specs=[[{"secondary_y": True}]] + ([[{"secondary_y": False}]] if mit_batt else []))
     reihen = [("Bio/Wasser", "Bio/Wasser")] + [(k, k) for k in dict.fromkeys(mo["Kraftwerk"])] + \
              [("Wind Offshore", "Wind Offshore (eingespeist)"), ("Wind Onshore", "Wind Onshore (eingespeist)"),
-              ("Solar PV", "Solar PV (eingespeist)")]
+              ("Solar PV", "Solar PV (eingespeist)"), ("Batterie", "Batterie entladen"),
+              ("Lastmanagement", "Lastmanagement"), ("Ungedeckt", "Ungedeckt")]
     for name, spalte in reihen:
+        if w[spalte].max() <= 1e-6 and name in ("Batterie", "Lastmanagement", "Ungedeckt"):
+            continue
         fig.add_scatter(x=w["zeit"], y=w[spalte], stackgroup="a", name=kw(name), line=dict(width=0),
-                        fillcolor=FARBE[name], secondary_y=False)
-    fig.add_scatter(x=w["zeit"], y=w["Last"], name=t("Last", "Load"), line=dict(color="black", width=2), secondary_y=False)
+                        fillcolor=FARBE[name], row=1, col=1, secondary_y=False)
+    fig.add_scatter(x=w["zeit"], y=w["Last"], name=t("Last", "Load"), line=dict(color="black", width=2),
+                    row=1, col=1, secondary_y=False)
+    if mit_batt:
+        fig.add_scatter(x=w["zeit"], y=w["Last"] + w["Batterie laden"], name=t("Last + Batterie laden", "Load + battery charging"),
+                        line=dict(color="black", width=1, dash="dot"), row=1, col=1, secondary_y=False)
     fig.add_scatter(x=w["zeit"], y=w["Preis"], name=t("Preis (Simulation)", "Price (simulation)"),
-                    line=dict(color="#e60000", width=3, shape="hv"), secondary_y=True)
+                    line=dict(color="#e60000", width=3, shape="hv"), row=1, col=1, secondary_y=True)
     if zeige_2017:
         fig.add_scatter(x=w["zeit"], y=prof["preis_2017"].iloc[(woche - 1) * 168: woche * 168],
                         name=t("Preis 2017 (real)", "Price 2017 (real)"), line=dict(color="#e60000", dash="dot", width=1.5),
-                        secondary_y=True)
-    fig.update_yaxes(title_text="GW", secondary_y=False)
-    fig.update_yaxes(title_text="€/MWh", secondary_y=True, range=[min(0, float(w["Preis"].min())), max(150, float(w["Preis"].max()) * 1.1)])
+                        row=1, col=1, secondary_y=True)
+    if mit_batt:
+        fig.add_scatter(x=w["zeit"], y=w["Batterie Füllstand"], name=t("Batterie-Füllstand (GWh)", "Battery state of charge (GWh)"),
+                        fill="tozeroy", line=dict(color=FARBE["Batterie"], width=1.5), row=2, col=1)
+        fig.update_yaxes(title_text="GWh", range=[0, batt_gw * batt_h * 1.05], row=2, col=1)
+    fig.update_yaxes(title_text="GW", row=1, col=1, secondary_y=False)
+    p_max = float(w["Preis"].max())
+    fig.update_yaxes(title_text="€/MWh", row=1, col=1, secondary_y=True,
+                     range=[min(0, float(w["Preis"].min())), max(150, p_max * 1.1)])
     with c2:
-        st.plotly_chart(layout(fig, 470, title=t(f"Einsatz und Preis – KW {woche}", f"Dispatch and price – week {woche}")),
+        st.plotly_chart(layout(fig, 560 if mit_batt else 470,
+                               title=t(f"Einsatz und Preis – KW {woche}", f"Dispatch and price – week {woche}")),
                         width="stretch")
 
     # Jahreskennzahlen
@@ -412,6 +461,8 @@ with tabs[3]:
     co2_mt = sim["CO2"].sum() / 1e3                                                  # kt → Mt
     ee_anteil = (sim[["Wind Onshore (eingespeist)", "Wind Offshore (eingespeist)", "Solar PV (eingespeist)", "Bio/Wasser"]]
                  .sum().sum() / sim["Last"].sum())
+    h_dsm = int((sim["Lastmanagement"] > 1e-9).sum())
+    h_ung = int((sim["Ungedeckt"] > 1e-9).sum())
     with c1:
         st.metric(t("Ø Preis (Base)", "Avg. price (base)"), f"{preis_mittel:.1f} €/MWh")
         st.metric(t("EE-Anteil", "RE share"), f"{ee_anteil * 100:.0f} %")
@@ -425,9 +476,33 @@ with tabs[3]:
     m[1].metric(t("Marktwert Wind an Land", "Market value onshore wind"), f"{mw_won:.1f} €/MWh",
                 t(f"Wertfaktor {mw_won / preis_mittel:.2f}", f"value factor {mw_won / preis_mittel:.2f}") if preis_mittel > 0 else None,
                 delta_color="off")
-    m[2].metric(t("Ø Preis 2017 (real)", "Avg. price 2017 (real)"), f"{prof['preis_2017'].mean():.1f} €/MWh")
-    m[3].metric(t("Knappheitsstunden", "Scarcity hours"), f"{int((sim['Preis'] >= 500).sum())}",
-                help=t("Last nicht gedeckt – Preis 500 €/MWh angenommen.", "Load not covered – price assumed 500 €/MWh."))
+    m[2].metric(t("Lastmanagement", "Demand response"), t(f"{h_dsm} h", f"{h_dsm} h"),
+                f"{sim['Lastmanagement'].sum():.0f} GWh", delta_color="off",
+                help=t(f"Stunden, in denen der Kraftwerkspark nicht reicht und abschaltbare Lasten zum Preis von "
+                       f"{DSM_PREIS:.0f} €/MWh einspringen.",
+                       f"Hours in which the fleet is not sufficient and curtailable loads step in at {DSM_PREIS:.0f} €/MWh."))
+    m[3].metric(t("Ungedeckte Last", "Unserved load"), f"{h_ung} h", f"{sim['Ungedeckt'].sum():.1f} GWh",
+                delta_color="inverse" if h_ung else "off",
+                help=t(f"Nicht einmal Lastmanagement reicht – Knappheitspreis {KNAPPHEIT:.0f} €/MWh angenommen.",
+                       f"Not even demand response is enough – scarcity price {KNAPPHEIT:.0f} €/MWh assumed."))
+    if mit_batt:
+        erloes = float(((sim["Batterie entladen"] - sim["Batterie laden"]) * sim["Preis"]).sum()) / 1e3      # GWh·€/MWh → M€
+        zyklen = sim["Batterie entladen"].sum() / (batt_gw * batt_h)
+        p_laden = marktwert(sim["Batterie laden"], sim["Preis"])
+        p_ent = marktwert(sim["Batterie entladen"], sim["Preis"])
+        b = st.columns(4)
+        b[0].metric(t("Batterie: Vollzyklen", "Battery: full cycles"), f"{zyklen:.0f} / a")
+        b[1].metric(t("Ø Ladepreis", "Avg. charging price"), f"{p_laden:.1f} €/MWh")
+        b[2].metric(t("Ø Entladepreis", "Avg. discharging price"), f"{p_ent:.1f} €/MWh")
+        b[3].metric(t("Arbitrage-Erlös", "Arbitrage revenue"), f"{erloes:,.0f} Mio. €".replace(",", ".") if de() else f"€{erloes:,.0f} m",
+                    t(f"{erloes * 1e3 / (batt_gw * 1e3):.0f} €/kW/a", f"{erloes * 1e3 / (batt_gw * 1e3):.0f} €/kW/a"),
+                    delta_color="off")
+        st.caption(t("Einfache Fahrweise: Die Batterie lädt, wenn die Residuallast unter ihrem Tagesmittel liegt, und entlädt "
+                     "darüber – sie glättet also die Residuallast. Wirkungsgrad 85 % (Laden + Entladen). Keine Preisprognose, "
+                     "keine Optimierung – ein echter Speicherbetreiber verdient mehr.",
+                     "Simple operation: the battery charges when the residual load is below its daily mean and discharges "
+                     "above it – it flattens the residual load. Round-trip efficiency 85 %. No price forecast, no "
+                     "optimisation – a real storage operator earns more."))
 
     sortiert = np.sort(sim["Preis"].to_numpy())[::-1]
     fig = go.Figure()
@@ -435,9 +510,14 @@ with tabs[3]:
     fig.add_scatter(x=np.arange(8760), y=np.sort(prof["preis_2017"].to_numpy())[::-1], name=t("real 2017", "real 2017"),
                     line=dict(color="grey", dash="dot"))
     layout(fig, 300, xaxis_title=t("Stunden des Jahres (sortiert)", "Hours of the year (sorted)"), yaxis_title="€/MWh",
-           yaxis=dict(range=[-50, min(max(200, sortiert[0] * 1.05), 520)]),
-           title=t("Preisdauerlinie", "Price duration curve"))
+           yaxis=dict(range=[-50, 250]),
+           title=t("Preisdauerlinie (Ausschnitt bis 250 €/MWh)", "Price duration curve (clipped at 250 €/MWh)"))
     st.plotly_chart(fig, width="stretch")
+    if h_dsm + h_ung:
+        st.caption(t(f"Nicht im Bild: {h_dsm} h mit {DSM_PREIS:.0f} €/MWh (Lastmanagement) und {h_ung} h mit "
+                     f"{KNAPPHEIT:.0f} €/MWh (ungedeckt). Diese wenigen Stunden heben den Jahresmittelpreis spürbar an.",
+                     f"Not shown: {h_dsm} h at {DSM_PREIS:.0f} €/MWh (demand response) and {h_ung} h at "
+                     f"{KNAPPHEIT:.0f} €/MWh (unserved). These few hours noticeably raise the annual average price."))
     with st.expander(t("📝 Aufgaben (Kapitel 8)", "📝 Tasks (chapter 8)")):
         st.markdown(t(
             "Wie wirken sich folgende Ereignisse auf den Preis aus – **zu welchem Zeitpunkt, in welche Richtung**? "
@@ -445,14 +525,20 @@ with tabs[3]:
             "1. mehr Wind  2. mehr PV  3. höherer CO₂-Preis  4. weniger Kohlekraftwerke verfügbar\n\n"
             "Vergleiche anschließend die Szenarien *2017*, *2022 Gaskrise* und *2035*. Warum ist der Durchschnittspreis "
             "2022 so hoch, obwohl mehr Erneuerbare installiert sind?\n\n"
-            "*Grenzen des Modells:* keine Speicher, kein Import/Export, keine Mindestlaufzeiten und keine negativen "
+            "Baue danach Kohle- und Gaskraftwerke links ab, bis Knappheit auftritt (Knopf *Knappste Woche*). Wie viel "
+            "Lastmanagement und wie viel Batterie braucht es, damit keine Last ungedeckt bleibt? Was passiert mit dem "
+            "Ø Preis?\n\n"
+            "*Grenzen des Modells:* nur einfache Batterie, kein Pumpspeicher, kein Import/Export, keine Mindestlaufzeiten und keine negativen "
             "Preise (Überschuss → Preis 0 und Abregelung).",
             "How do the following events affect the price – **at which time, in which direction**? Look at a summer "
             "and a winter week:\n"
             "1. more wind  2. more PV  3. higher CO₂ price  4. fewer coal plants available\n\n"
             "Then compare the scenarios *2017*, *2022 gas crisis* and *2035*. Why is the average price in 2022 so high "
             "although more renewables are installed?\n\n"
-            "*Model limits:* no storage, no import/export, no minimum run times and no negative prices "
+            "Then reduce coal and gas plants on the left until scarcity occurs (button *Find tightest week*). How much "
+            "demand response and how much battery is needed so that no load stays unserved? What happens to the "
+            "average price?\n\n"
+            "*Model limits:* only a simple battery, no pumped hydro, no import/export, no minimum run times and no negative prices "
             "(surplus → price 0 and curtailment)."))
 
 # ==============================================================================================
@@ -470,13 +556,13 @@ with tabs[4]:
         "(**merit-order effect**) – the more PV, the less its electricity is worth (Hirth 2013)."))
 
     @st.cache_data(show_spinner=False)
-    def wertfaktoren(technik, mo_json, won, woff, pv):
+    def wertfaktoren(technik, mo_json, won, woff, pv, flex):
         mo_ = pd.read_json(StringIO(mo_json))
         p_ = profile()
         werte = np.linspace(0, 300 if technik == "pv" else 250, 16)
         zeilen = []
         for x in werte:
-            args = dict(wind_on_gw=won, wind_off_gw=woff, pv_gw=pv)
+            args = dict(wind_on_gw=won, wind_off_gw=woff, pv_gw=pv, **dict(flex))
             args["pv_gw" if technik == "pv" else "wind_on_gw"] = x
             s = dispatch(p_, mo_, **args)
             spalte = "Solar PV" if technik == "pv" else "Wind Onshore"
@@ -491,7 +577,7 @@ with tabs[4]:
                                             (c2, "wind", t("Wind an Land", "Onshore wind"), won)]:
         with spalte:
             with st.spinner(t("rechne …", "computing …")):
-                wf = wertfaktoren(technik, mo_json, won, woff, pv)
+                wf = wertfaktoren(technik, mo_json, won, woff, pv, tuple(FLEX.items()))
             fig = make_subplots(specs=[[{"secondary_y": True}]])
             fig.add_scatter(x=wf["GW"], y=wf["Preis"], name=t("Ø Strompreis", "avg. price"), line=dict(color="grey", dash="dot"))
             fig.add_scatter(x=wf["GW"], y=wf["MW"], name=t("Marktwert", "market value"),
@@ -504,9 +590,9 @@ with tabs[4]:
             fig.update_yaxes(title_text=t("Wertfaktor", "value factor"), secondary_y=True, range=[0, 1.3])
             st.plotly_chart(layout(fig, 400, xaxis_title=t(f"installierte Leistung {titel} (GW)", f"installed capacity {titel} (GW)"),
                                    title=titel), width="stretch")
-    st.caption(t("Alle anderen Annahmen wie links eingestellt. Ohne Speicher und Export – die Wirkung ist daher stärker "
+    st.caption(t("Alle anderen Annahmen wie links eingestellt (inkl. Batterie). Ohne Export – die Wirkung ist daher stärker "
                  "als in der Realität, wo Batterien, Pumpspeicher und Nachbarländer Mittagsspitzen aufnehmen.",
-                 "All other assumptions as set on the left. Without storage and exports – the effect is therefore stronger "
+                 "All other assumptions as set on the left (incl. battery). Without exports – the effect is therefore stronger "
                  "than in reality, where batteries, pumped hydro and neighbouring countries absorb midday peaks."))
     with st.expander(t("📚 Was folgt daraus?", "📚 What follows from this?")):
         st.markdown(t(

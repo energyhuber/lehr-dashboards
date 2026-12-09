@@ -162,22 +162,56 @@ def profile_laden() -> pd.DataFrame:
     return df
 
 
+def batterie_fahren(rest: np.ndarray, leistung_gw: float, energie_gwh: float, eta: float = 0.85) -> tuple:
+    """Einfache Batteriestrategie: Glätten der Residuallast um ihr Tagesmittel.
+
+    Liegt die Residuallast unter dem Mittel des Tages, wird geladen, darüber entladen – jeweils höchstens so viel,
+    dass die Residuallast auf das Tagesmittel kommt, begrenzt durch Leistung und Füllstand.
+    Gibt Laden (GW, aus dem Netz), Entladen (GW, ins Netz) und Füllstand (GWh) zurück.
+    """
+    n = len(rest)
+    laden, entladen, soc = np.zeros(n), np.zeros(n), np.zeros(n)
+    if leistung_gw <= 0 or energie_gwh <= 0:
+        return laden, entladen, soc
+    tage = n // 24
+    mittel = np.repeat(rest[: tage * 24].reshape(tage, 24).mean(axis=1), 24)
+    mittel = np.r_[mittel, np.full(n - len(mittel), rest[tage * 24:].mean() if n > tage * 24 else 0.0)]
+    w = eta ** 0.5                                                                # Wirkungsgrad je Richtung
+    e = energie_gwh / 2                                                           # Start halb voll
+    for k in range(n):
+        d = rest[k] - mittel[k]
+        if d < 0:                                                                 # Laden
+            c = min(-d, leistung_gw, (energie_gwh - e) / w)
+            laden[k] = c
+            e += c * w
+        elif d > 0:                                                               # Entladen
+            x = min(d, leistung_gw, e * w)
+            entladen[k] = x
+            e -= x / w
+        soc[k] = e
+    return laden, entladen, soc
+
+
 def dispatch(profile: pd.DataFrame, mo: pd.DataFrame, wind_on_gw: float, wind_off_gw: float,
              pv_gw: float, sonstige_gw: float = 1.4, last_faktor: float = 1.0,
-             preis_knappheit: float = 500.0) -> pd.DataFrame:
+             batt_gw: float = 0.0, batt_gwh: float = 0.0, batt_eta: float = 0.85,
+             dsm_gw: float = 0.0, dsm_preis: float = 1000.0, preis_knappheit: float = 3000.0) -> pd.DataFrame:
     """Stündlicher Einsatz nach Merit Order, Preis = Grenzkosten des letzten Kraftwerks.
 
-    Erneuerbare (Grenzkosten 0) decken zuerst; Überschuss wird abgeregelt (Preis 0).
-    Reicht der Park nicht, gilt der Knappheitspreis.
+    Erneuerbare (Grenzkosten 0) decken zuerst; Überschuss wird abgeregelt (Preis 0). Eine Batterie glättet die
+    Residuallast. Reicht der Kraftwerkspark nicht, wird Last abgeschaltet (Lastmanagement zum Preis dsm_preis);
+    reicht auch das nicht, bleibt Last ungedeckt (Knappheitspreis).
     """
     last = profile["last_mw"].to_numpy() * last_faktor / 1000.0                    # GW
     wind_on = wind_on_gw * profile["cf_wind_on"].to_numpy()
     wind_off = wind_off_gw * profile["cf_wind_off"].to_numpy()
     pv = pv_gw * profile["cf_pv"].to_numpy()
     ee = wind_on + wind_off + pv + sonstige_gw
-    rest = last - ee                                                              # Residuallast
+    laden, entladen, soc = batterie_fahren(last - ee, batt_gw, batt_gwh, batt_eta)
+    rest = last - ee + laden - entladen                                           # Residuallast nach Batterie
     out = {"zeit": profile["zeit"], "Last": last, "Wind Onshore": wind_on,
-           "Wind Offshore": wind_off, "Solar PV": pv, "Bio/Wasser": np.full_like(last, sonstige_gw)}
+           "Wind Offshore": wind_off, "Solar PV": pv, "Bio/Wasser": np.full_like(last, sonstige_gw),
+           "Batterie laden": laden, "Batterie entladen": entladen, "Batterie Füllstand": soc}
     rest_pos = np.clip(rest, 0, None)
     preis = np.zeros_like(last)
     co2 = np.zeros_like(last)                                                     # kt je Stunde
@@ -186,8 +220,15 @@ def dispatch(profile: pd.DataFrame, mo: pd.DataFrame, wind_on_gw: float, wind_of
         out[k["Kraftwerk"]] = out.get(k["Kraftwerk"], 0) + p
         co2 += p * k["CO2_t_MWh"]
         preis = np.where(p > 1e-9, k["Grenzkosten"], preis)
+    park_gw = mo["Bis"].iloc[-1] if len(mo) else 0.0
+    fehlt = np.clip(rest_pos - park_gw, 0, None)
+    dsm = np.minimum(fehlt, dsm_gw)
+    ungedeckt = fehlt - dsm
+    preis = np.where(dsm > 1e-9, dsm_preis, preis)
+    preis = np.where(ungedeckt > 1e-9, preis_knappheit, preis)
+    out["Lastmanagement"] = dsm
+    out["Ungedeckt"] = ungedeckt
     out["CO2"] = co2
-    preis = np.where(rest_pos > mo["Bis"].iloc[-1] + 1e-9, preis_knappheit, preis)
     ueberschuss = np.clip(-rest, 0, None)
     out["Abregelung"] = ueberschuss
     out["Preis"] = preis
@@ -195,8 +236,8 @@ def dispatch(profile: pd.DataFrame, mo: pd.DataFrame, wind_on_gw: float, wind_of
     # Abregelung anteilig von Wind und PV abziehen, damit die Bilanz stimmt
     var = wind_on + wind_off + pv
     anteil = np.divide(ueberschuss, var, out=np.zeros_like(var), where=var > 1e-9).clip(0, 1)
-    for s in ("Wind Onshore", "Wind Offshore", "Solar PV"):
-        df[s + " (eingespeist)"] = df[s] * (1 - anteil)
+    for s_ in ("Wind Onshore", "Wind Offshore", "Solar PV"):
+        df[s_ + " (eingespeist)"] = df[s_] * (1 - anteil)
     return df
 
 
