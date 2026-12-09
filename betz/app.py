@@ -35,20 +35,29 @@ def t(de: str, en: str) -> str:
 BETZ = 16 / 27
 
 # ---------------------------------------------------------------- Eingaben
-st.sidebar.header(t("Eingaben", "Inputs"))
-v1 = st.sidebar.slider(t("v₁ – Windgeschwindigkeit vor dem Rotor [m/s]",
+# In der Kurs-App bleibt die Seitenleiste der Navigation vorbehalten: Eingaben stehen als Leiste
+# direkt über der Animation. Eigenständig (betz.streamlit.app) wie bisher in der Seitenleiste.
+if KURS:
+    KOPF = st.container()
+    _leiste = st.container(border=True).columns([1.2, 1.4, 1.0, 0.9, 0.8])
+    UI_V, UI_X, UI_D, UI_RHO, UI_ANIM = _leiste
+else:
+    KOPF = st
+    st.sidebar.header(t("Eingaben", "Inputs"))
+    UI_V = UI_X = UI_D = UI_RHO = UI_ANIM = st.sidebar
+v1 = UI_V.slider(t("v₁ – Windgeschwindigkeit vor dem Rotor [m/s]",
                          "v₁ – wind speed upstream [m/s]"), 3.0, 25.0, 10.0, 0.5)
 
 if "x_ratio" not in st.session_state:
     st.session_state.x_ratio = 0.70
 
-c1, c2 = st.sidebar.columns(2)
+c1, c2 = UI_X.columns(2)
 if c1.button(t("Betz-Optimum", "Betz optimum"), use_container_width=True):
     st.session_state.x_ratio = 1 / 3
 if c2.button(t("Kein Eingriff", "No turbine"), use_container_width=True):
     st.session_state.x_ratio = 1.0
 
-x = st.sidebar.slider(t("v₂ / v₁ – Abbremsung hinter dem Rotor",
+x = UI_X.slider(t("v₂ / v₁ – Abbremsung hinter dem Rotor",
                         "v₂ / v₁ – slow-down behind the rotor"),
                       0.0, 1.0, key="x_ratio", step=0.01,
                       help=t("v₂ = Geschwindigkeit weit hinter dem Rotor (Nachlauf). "
@@ -57,11 +66,12 @@ x = st.sidebar.slider(t("v₂ / v₁ – Abbremsung hinter dem Rotor",
                              "so that v₂ ≤ v₁ always holds."))
 v2 = x * v1
 
-st.sidebar.markdown("---")
-D = st.sidebar.slider(t("Rotordurchmesser D [m]", "Rotor diameter D [m]"), 10, 200, 120, 5)
-rho = st.sidebar.number_input(t("Luftdichte ρ [kg/m³]", "Air density ρ [kg/m³]"),
+if not KURS:
+    st.sidebar.markdown("---")
+D = UI_D.slider(t("Rotordurchmesser D [m]", "Rotor diameter D [m]"), 10, 200, 120, 5)
+rho = UI_RHO.number_input(t("Luftdichte ρ [kg/m³]", "Air density ρ [kg/m³]"),
                               1.00, 1.35, 1.225, 0.005, format="%.3f")
-animate = st.sidebar.checkbox(t("Animation abspielen", "Play animation"), value=True)
+animate = UI_ANIM.checkbox(t("Animation abspielen", "Play animation"), value=True)
 
 # ---------------------------------------------------------------- Physik
 A = np.pi * D**2 / 4
@@ -83,9 +93,9 @@ def fmt_power(w: float) -> str:
 
 
 # ---------------------------------------------------------------- Kopf
-st.title(t("🌬️ Betz-Gesetz: Wie viel Energie kann ein Windrad dem Wind entziehen?",
+KOPF.title(t("🌬️ Betz-Gesetz: Wie viel Energie kann ein Windrad dem Wind entziehen?",
            "🌬️ Betz's law: how much energy can a wind turbine extract?"))
-st.markdown(t(
+KOPF.markdown(t(
     "Ein Windrad gewinnt Energie, indem es den Wind **abbremst** – von **v₁** vor dem Rotor "
     "auf **v₂** dahinter. Bremst es zu wenig, bleibt Energie ungenutzt. Bremst es zu stark, "
     "staut sich die Luft und **strömt am Rotor vorbei** statt hindurch. "
