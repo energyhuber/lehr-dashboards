@@ -255,3 +255,96 @@ def legende():
         f'<span><span style="display:inline-block;width:22px;height:6px;border-radius:3px;background:{f};'
         f'vertical-align:middle;margin-right:5px"></span>{n}</span>' for f, n in farben)
         + '<span>① – ④ ' + t("Zustandspunkte des Kreisprozesses", "state points of the cycle") + '</span></div>')
+
+
+# ================================================================================================ Wind
+BODEN = {  # z0 in m → Darstellung
+    "wasser": 0.0002, "gras": 0.03, "acker": 0.1, "wald": 0.8, "stadt": 1.6}
+
+
+def _boden(art, y0=330, breite=520):
+    s = ""
+    if art == "wasser":
+        s += f'<rect x="0" y="{y0}" width="{breite}" height="30" fill="#5dade2"/>'
+        for x in range(0, breite, 40):
+            s += f'<path d="M {x} {y0 + 6} q 10 -6 20 0 t 20 0" fill="none" stroke="#fff" stroke-width="1.5"/>'
+        return s
+    s += f'<rect x="0" y="{y0}" width="{breite}" height="30" fill="{"#a9cce3" if art == "stadt" else "#82b366"}"/>'
+    if art == "gras":
+        for x in range(5, breite, 14):
+            s += f'<path d="M {x} {y0} l 3 -7 l 3 7" fill="none" stroke="#4d7f3a" stroke-width="1.2"/>'
+    elif art == "acker":
+        for x in range(10, breite, 70):
+            s += f'<rect x="{x}" y="{y0 - 12}" width="45" height="12" fill="#6b8e23" rx="5"/>'
+    elif art == "wald":
+        for x in range(8, breite, 26):
+            s += (f'<rect x="{x + 8}" y="{y0 - 10}" width="4" height="10" fill="#6e4b2a"/>'
+                  f'<path d="M {x} {y0 - 8} L {x + 10} {y0 - 36} L {x + 20} {y0 - 8} Z" fill="#1e8449"/>')
+    elif art == "stadt":
+        for i, x in enumerate(range(5, breite, 34)):
+            h = 25 + (i * 37) % 40
+            s += f'<rect x="{x}" y="{y0 - h}" width="28" height="{h}" fill="#85929e" stroke="#566573"/>'
+    return s
+
+
+def hoehenprofil(v_ref, h_ref, z0, art, nabe, d_rotor, v_max=None):
+    """Windprofil mit animierten Pfeilen (Geschwindigkeit ∝ v) und drehendem Rotor."""
+    import math
+    y = lambda h: 330 - h * 1.45                                         # noqa: E731
+    v = lambda h: v_ref * math.log(max(h, z0 * 1.01) / z0) / math.log(h_ref / z0)   # noqa: E731
+    v_max = v_max or max(v(200), 1)
+    k = 230 / v_max
+    s = ('<style>@keyframes wipf{to{stroke-dashoffset:-24}} @keyframes wirot{to{transform:rotate(360deg)}}'
+         '.wpf{fill:none;stroke:#2e86c1;stroke-width:3;stroke-dasharray:14 10;animation:wipf linear infinite}</style>')
+    s += '<rect x="0" y="0" width="520" height="360" fill="#eaf6fb"/>'
+    for h in (50, 100, 150, 200):
+        s += (f'<line x1="0" y1="{y(h)}" x2="520" y2="{y(h)}" stroke="#d6eaf8" stroke-dasharray="3 4"/>'
+              + _text(515, y(h) - 4, f"{h} m", anker="end", groesse=11, farbe="#7f8c8d"))
+    pkt = []
+    for h in range(10, 201, 15):
+        vh = v(h)
+        laenge = max(vh * k, 2)
+        dauer = 24 / max(vh * 12, 1)                                     # Strichgeschwindigkeit ∝ v
+        s += (f'<line class="wpf" x1="15" y1="{y(h)}" x2="{15 + laenge}" y2="{y(h)}" style="animation-duration:{dauer:.2f}s"/>'
+              f'<path d="M {15 + laenge} {y(h) - 5} l 8 5 l -8 5 Z" fill="#2e86c1"/>')
+        pkt.append(f"{15 + laenge + 8:.1f},{y(h):.1f}")
+    s += f'<polyline points="{" ".join(pkt)}" fill="none" stroke="#c0392b" stroke-width="2" stroke-dasharray="5 4"/>'
+    s += _boden(art)
+    # Turbine
+    hx, hy, r = 400, y(nabe), d_rotor / 2 * 1.45
+    s += f'<path d="M {hx - 5} 330 L {hx - 2.5} {hy} L {hx + 2.5} {hy} L {hx + 5} 330 Z" fill="#fdfefe" stroke="#7f8c8d"/>'
+    vn = v(nabe)
+    periode = 2 * math.pi / (7 * max(vn, 0.01) / max(d_rotor / 2, 1))
+    anim = f"animation:wirot {min(max(periode, 0.8), 30):.2f}s linear infinite" if vn > 2.5 else ""
+    s += f'<g style="transform-origin:{hx}px {hy}px;{anim}">'
+    for w in (0, 120, 240):
+        s += (f'<path d="M {hx} {hy} L {hx - 4} {hy - r * 0.25} L {hx} {hy - r} L {hx + 4} {hy - r * 0.2} Z" '
+              f'fill="#fdfefe" stroke="#7f8c8d" transform="rotate({w} {hx} {hy})"/>')
+    s += f'</g><circle cx="{hx}" cy="{hy}" r="5" fill="#d5dbdb" stroke="#7f8c8d"/>'
+    s += _text(hx + 12, hy - 8, f"{vn:.1f} m/s".replace(".", "," if t("de", "en") == "de" else "."), anker="start",
+               groesse=13, fett=True, farbe="#c0392b")
+    return _svg(s, 520, 360)
+
+
+def seewind(tag=True):
+    """Land-See-Wind-Zirkulation; tagsüber Seewind, nachts Landwind."""
+    rich = "" if tag else "animation-direction:reverse;"
+    s = ('<style>@keyframes swz{to{stroke-dashoffset:-30}}'
+         f'.zirk{{fill:none;stroke:#2e86c1;stroke-width:4;stroke-dasharray:18 12;animation:swz 1.4s linear infinite;{rich}}}</style>')
+    s += f'<rect x="0" y="0" width="600" height="300" fill="{"#d6eaf8" if tag else "#1b2631"}"/>'
+    if tag:
+        s += '<circle cx="520" cy="50" r="26" fill="#f4d03f"/>' + "".join(
+            f'<line x1="520" y1="50" x2="{520 + 42 * c}" y2="{50 + 42 * sn}" stroke="#f4d03f" stroke-width="3"/>'
+            for c, sn in [(1, 0), (-1, 0), (0, 1), (0, -1), (.7, .7), (-.7, .7), (.7, -.7), (-.7, -.7)])
+    else:
+        s += '<circle cx="520" cy="50" r="22" fill="#f7f9f9"/><circle cx="530" cy="44" r="20" fill="#1b2631"/>'
+        s += "".join(f'<circle cx="{x}" cy="{y}" r="1.5" fill="#fff"/>' for x, y in [(80, 30), (200, 60), (330, 25), (430, 80)])
+    s += '<rect x="0" y="240" width="300" height="60" fill="#2e86c1"/>'
+    s += '<path d="M 300 240 L 600 225 L 600 300 L 300 300 Z" fill="#a04000"/><path d="M 300 240 L 600 225 L 600 235 L 300 248 Z" fill="#58d68d"/>'
+    s += '<path class="zirk" d="M 150 215 H 450 Q 480 215 480 185 V 120 Q 480 90 450 90 H 150 Q 120 90 120 120 V 185 Q 120 215 150 215 Z"/>'
+    fl = "#1b2631" if tag else "#fdfefe"
+    land_t = t("Land wird warm → Luft steigt", "land warms → air rises") if tag else t("Land kühlt ab → Luft sinkt", "land cools → air sinks")
+    see_t = t("Meer bleibt kühler → Luft sinkt", "sea stays cooler → air sinks") if tag else t("Meer wärmer → Luft steigt", "sea warmer → air rises")
+    s += _text(450, 275, land_t, groesse=13, fett=True, farbe="#fdfefe") + _text(150, 275, see_t, groesse=13, fett=True, farbe="#fdfefe")
+    s += _text(300, 235, t("Seewind →", "sea breeze →") if tag else t("← Landwind", "← land breeze"), groesse=15, fett=True, farbe=fl)
+    return _svg(s, 600, 300)
