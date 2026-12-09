@@ -20,7 +20,7 @@ Einstellungen stehen jeweils neben den Grafiken, die Seitenleiste enthält nur N
 - **Weitere Erneuerbare & Speicher (Kap. 5):** Übungen zu Solarthermie, CSP, Pumpspeicher, Gezeiten, Biogas, Pellets,
   Geothermie; Technologievergleich DE/Welt 2025; Residuallast und Speichertechnologien.
 - **Wirtschaftlichkeit:** Experiment zum Wert des Geldes, Kapitalwert/Annuität/interner Zinsfuß,
-  LCOE-Rechner mit Technologievergleich und Sensitivitäten, Übungen mit Lösungsweg, Quiz.
+  LCOE-Rechner mit Technologievergleich und Sensitivitäten, LCOH-Rechner (Elektrolyseur, Netzstrom oder direkt aus PV, Vergleich mit grauem H₂), Übungen mit Lösungsweg, Quiz.
 - **Strommärkte:** Angebot & Nachfrage (Monopol, externe Effekte), Grenzkosten & Gebot, Merit Order,
   stündliche Dispatch-Simulation mit Batterie & Lastmanagement (Profile 2017 aus `energiesysteme/daten/`), Marktwert von Wind & PV, Marktdesign.
 - **Quiz** (`/quiz`): Selbsttest zu allen Abschnitten und Live-Quiz wie Mentimeter – Lehrperson startet eine
@@ -49,3 +49,4 @@ streamlit run betz/app.py
 
 Jede App wird in Streamlit Cloud aus diesem Repo angelegt, Branch `main`, Datei z. B. `betz/app.py`.
 Jeder Push auf `main` aktualisiert alle Apps automatisch.
+| PtX-Kosten: Strom → H₂ → Ammoniak / Methanol / E-Kerosin, Vergleich mit fossiler Referenz, Strompreis-VLS-Karte | (wird nach Deployment ergänzt) | [`ptx/`](ptx/) |

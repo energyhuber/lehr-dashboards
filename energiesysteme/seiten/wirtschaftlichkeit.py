@@ -8,7 +8,7 @@ import streamlit as st
 from kurs import de, t
 from quiz import implizit_zins, selbsttest
 from oeko import (BRENNSTOFFPREISE, TECHNOLOGIEN, amortisation, anf, barwert, interner_zinsfuss,
-                  lcoe_diskontiert, lcoe_teile)
+                  lcoe_diskontiert, lcoe_teile, lcoh_grau, lcoh_teile)
 
 FARBEN_TEILE = {"Kapital": "#3b6fb6", "Fix": "#8fb3e0", "Brennstoff": "#e07b39", "CO2": "#555555"}
 
@@ -36,6 +36,7 @@ st.markdown(t(
 tabs = st.tabs([t("⏳ Barwert", "⏳ Present value"),
                 t("📊 Kapitalwert & Annuität", "📊 NPV & annuity"),
                 t("⚡ Stromgestehungskosten (LCOE)", "⚡ Levelised cost (LCOE)"),
+                t("💧 Wasserstoff (LCOH)", "💧 Hydrogen (LCOH)"),
                 t("🧮 Übungen", "🧮 Exercises"),
                 t("🎯 Quiz", "🎯 Quiz")])
 
@@ -554,9 +555,106 @@ with tabs[2]:
 
 
 # ==============================================================================================
-# 4  Übungen
+# 3b  Wasserstoffgestehungskosten (LCOH)
 # ==============================================================================================
 with tabs[3]:
+    st.subheader(t("Wasserstoffgestehungskosten (LCOH)", "Levelised cost of hydrogen (LCOH)"))
+    st.markdown(t(
+        "Gleiche Logik wie beim Strom: **Jahreskosten des Elektrolyseurs geteilt durch die erzeugte Wasserstoffmenge** "
+        "– plus der Strom, den er verbraucht. Ein Kilogramm H₂ hat 33,3 kWh Heizwert.",
+        "Same logic as for electricity: **annual cost of the electrolyser divided by the hydrogen produced** "
+        "– plus the electricity it consumes. One kilogram of H₂ has 33.3 kWh of heating value."))
+    st.latex(r"\text{LCOH} = \frac{I_0\cdot\text{ANF} + c_\text{fix}}{\text{VLS}\cdot\eta/\text{LHV}}"
+             r" + \frac{p_\text{el}\cdot\text{LHV}}{\eta}")
+
+    h_modus = st.radio(t("Strombezug", "Electricity supply"),
+                       [t("🔌 Netzstrom (Preis frei, Elektrolyseur läuft nach Wahl)", "🔌 Grid power (free price, free full-load hours)"),
+                        t("☀️ Direkt aus PV (Strom = PV-LCOE, Volllaststunden = PV-Volllaststunden)",
+                          "☀️ Direct from PV (power = PV LCOE, full-load hours = PV full-load hours)")],
+                       horizontal=True, key="h_modus")
+    direkt = h_modus.startswith("☀")
+
+    h = st.columns(5)
+    h_inv = h[0].slider(t("Elektrolyseur (€/kW_el)", "Electrolyser (€/kW_el)"), 300, 2500, 900, 50, key="h_inv")
+    h_fix = h[1].slider(t("Fixkosten (% der Inv./a)", "Fixed cost (% of inv./a)"), 0.0, 8.0, 3.0, 0.5, key="h_fix") / 100
+    h_eta = h[2].slider(t("Wirkungsgrad (%)", "Efficiency (%)"), 40, 85, 65, 1, key="h_eta") / 100
+    h_i = h[3].slider(t("Zins (%)", "Interest (%)"), 0.0, 15.0, 6.0, 0.5, key="h_i") / 100
+    h_n = h[4].slider(t("Lebensdauer (a)", "Lifetime (a)"), 8, 30, 20, key="h_n")
+
+    h2 = st.columns(5)
+    if direkt:
+        pv_inv = h2[0].slider(t("PV-Investition (€/kW)", "PV investment (€/kW)"), 400, 1500, 700, 50, key="h_pvinv")
+        pv_flh = h2[1].slider(t("PV-Volllaststunden (h/a)", "PV full-load hours (h/a)"), 700, 1800, 1100, 50, key="h_pvflh")
+        pv_fix = h2[2].slider(t("PV-Fixkosten (€/kW/a)", "PV fixed cost (€/kW/a)"), 5, 30, 14, 1, key="h_pvfix")
+        h_flh = pv_flh
+        h_pel = sum(lcoe_teile(pv_inv, pv_fix, pv_flh, 1.0, 0.0, 0.0, 0.0, h_i, 25).values())
+        h2[3].metric(t("PV-Strom (€/MWh)", "PV power (€/MWh)"), eur(h_pel, 1))
+        h2[4].metric(t("H₂ (kg/kW/a)", "H₂ (kg/kW/yr)"), eur(h_flh * h_eta / 33.33, 1))
+    else:
+        h_pel = h2[0].slider(t("Strompreis (€/MWh)", "Electricity price (€/MWh)"), 0, 200, 55, 5, key="h_pel")
+        h_flh = h2[1].slider(t("Volllaststunden (h/a)", "Full-load hours (h/a)"), 500, 8000, 5000, 100, key="h_flh")
+    g1, g2 = st.columns(2)
+    g_gas = g1.slider(t("Referenz grau: Erdgas (€/MWh_th)", "Grey reference: natural gas (€/MWh_th)"), 5, 100, 35, key="h_gas")
+    g_co2 = g2.slider(t("Referenz grau: CO₂-Preis (€/t)", "Grey reference: CO₂ price (€/t)"), 0, 300, 80, 5, key="h_co2")
+
+    gruen = lcoh_teile(h_inv, h_fix, h_flh, h_eta, h_pel, h_i, h_n)
+    grau = lcoh_grau(g_gas, g_co2)
+    s_gruen, s_grau = sum(gruen.values()), sum(grau.values())
+
+    k = st.columns(3)
+    k[0].metric(t("🟢 Grüner H₂ (LCOH)", "🟢 Green H₂ (LCOH)"), f"{eur(s_gruen, 2)} €/kg")
+    k[1].metric(t("⚪ Grauer H₂ (Erdgas, SMR)", "⚪ Grey H₂ (natural gas, SMR)"), f"{eur(s_grau, 2)} €/kg")
+    k[2].metric(t("Aufpreis grün", "Green premium"), f"{eur(s_gruen - s_grau, 2)} €/kg")
+
+    hc1, hc2 = st.columns(2)
+    with hc1:
+        fig = go.Figure()
+        farben = {"Kapital": "#3b6fb6", "Fix": "#8fb3e0", "Strom": "#2e8b57", "Gas": "#e07b39", "CO2": "#555555"}
+        namen_h = {"Kapital": t("Kapital", "Capital"), "Fix": t("Fixkosten", "Fixed cost"),
+                   "Strom": t("Strom", "Electricity"), "Gas": t("Erdgas", "Natural gas"), "CO2": "CO₂"}
+        for kk in ["Kapital", "Fix", "Strom"]:
+            fig.add_bar(x=[t("Grün (Elektrolyse)", "Green (electrolysis)")], y=[gruen[kk]], name=namen_h[kk],
+                        marker_color=farben[kk])
+        for kk in ["Gas", "CO2", "Kapital"]:
+            fig.add_bar(x=[t("Grau (SMR)", "Grey (SMR)")], y=[grau[kk]], name=namen_h[kk] + (" (SMR)" if kk == "Kapital" else ""),
+                        marker_color=farben[kk], marker_pattern_shape="/" if kk == "Kapital" else "")
+        layout(fig, 430, barmode="stack", yaxis_title="€/kg H₂", title=t("Kosten je Kilogramm", "Cost per kilogram"))
+        st.plotly_chart(fig, width="stretch")
+    with hc2:
+        fig = go.Figure()
+        if direkt:
+            flh_ax = np.linspace(700, 1800, 120)
+            y = [sum(lcoh_teile(h_inv, h_fix, f_, h_eta, sum(lcoe_teile(pv_inv, pv_fix, f_, 1.0, 0.0, 0.0, 0.0, h_i, 25).values()),
+                                h_i, h_n).values()) for f_ in flh_ax]
+            fig.add_scatter(x=flh_ax, y=y, name="LCOH (PV)", line=dict(color="#e8a000", width=3))
+            xt = t("PV-Volllaststunden (h/a)", "PV full-load hours (h/a)")
+        else:
+            flh_ax = np.linspace(500, 8000, 160)
+            for pe, col in [(20, "#2e8b57"), (50, "#3b6fb6"), (100, "#c0392b")]:
+                y = [sum(lcoh_teile(h_inv, h_fix, f_, h_eta, pe, h_i, h_n).values()) for f_ in flh_ax]
+                fig.add_scatter(x=flh_ax, y=y, name=f"{pe} €/MWh", line=dict(color=col, width=2.5))
+            fig.add_scatter(x=[h_flh], y=[s_gruen], mode="markers", name=t("dein Fall", "your case"),
+                            marker=dict(color="black", size=11))
+            xt = t("Elektrolyseur-Volllaststunden (h/a)", "Electrolyser full-load hours (h/a)")
+        fig.add_hline(y=s_grau, line=dict(color="#555555", dash="dot"), annotation_text=t("grau", "grey"))
+        layout(fig, 430, yaxis=dict(range=[0, 14], title="€/kg H₂"), xaxis_title=xt,
+               title=t("Je mehr Stunden, desto günstiger der Elektrolyseur", "More hours make the electrolyser cheaper"))
+        st.plotly_chart(fig, width="stretch")
+
+    st.markdown(t(
+        "**Was lernen wir daraus?**\n"
+        "- Bei **Netzstrom** dominiert der Strompreis; bei **wenigen Volllaststunden** (z. B. direkt aus PV) dominieren die Kapitalkosten des Elektrolyseurs.\n"
+        "- **Billiger Strom allein genügt nicht**: PV-Strom für 40 €/MWh hilft wenig, wenn der Elektrolyseur nur 1.100 h läuft.\n"
+        "- **Grauer Wasserstoff** hängt am Gaspreis und am CO₂-Preis; grün erreicht Parität nur mit sehr günstigem Strom, vielen Stunden oder hohem CO₂-Preis.",
+        "**What do we learn?**\n"
+        "- With **grid power** the electricity price dominates; with **few full-load hours** (e.g. direct from PV) the capital cost of the electrolyser dominates.\n"
+        "- **Cheap power alone is not enough**: PV power at €40/MWh helps little if the electrolyser runs only 1,100 h.\n"
+        "- **Grey hydrogen** depends on gas and CO₂ price; green reaches parity only with very cheap power, many hours or a high CO₂ price."))
+
+# ==============================================================================================
+# 4  Übungen
+# ==============================================================================================
+with tabs[4]:
     st.subheader(t("Übungen aus der Vorlesung – mit Lösungsweg", "Exercises from the lecture – with solutions"))
     st.caption(t("Erst selbst rechnen, dann aufklappen. Alle Eingaben lassen sich verändern.",
                  "Calculate yourself first, then expand. All inputs can be changed."))
@@ -655,8 +753,9 @@ with tabs[3]:
 # ==============================================================================================
 # 5  Quiz
 # ==============================================================================================
-with tabs[4]:
+with tabs[5]:
     st.markdown(t("Teste dich selbst – oder mach mit der ganzen Gruppe das **Live-Quiz**.",
                   "Test yourself – or take the **live quiz** with the whole group."))
     st.page_link("seiten/quiz.py", label=t("Zum Live-Quiz und allen Fragen", "To the live quiz and all questions"), icon="🎯")
     selbsttest(["wirtschaftlichkeit"], key="w_quiz")
+

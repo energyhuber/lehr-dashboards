@@ -244,3 +244,30 @@ def dispatch(profile: pd.DataFrame, mo: pd.DataFrame, wind_on_gw: float, wind_of
 def marktwert(erzeugung: np.ndarray, preis: np.ndarray) -> float:
     e = np.asarray(erzeugung, float)
     return float((e * preis).sum() / e.sum()) if e.sum() > 0 else float("nan")
+
+# ----------------------------------------------------------------------------------------------
+# Wasserstoffgestehungskosten (LCOH)
+# ----------------------------------------------------------------------------------------------
+
+LHV_H2 = 33.33          # kWh/kg (unterer Heizwert)
+
+
+def lcoh_teile(inv, fix_anteil, flh, eta, p_el, i, n, lhv=LHV_H2) -> dict:
+    """LCOH-Bestandteile eines Elektrolyseurs in €/kg H2 (Jahresscheiben-Methode).
+
+    inv in €/kW_el, fix_anteil = jährliche Fixkosten als Anteil der Investition, flh = Volllaststunden,
+    eta = Wirkungsgrad Strom -> H2 (Heizwert), p_el in €/MWh_el.
+    """
+    h2 = max(float(flh), 1e-6) * eta / lhv            # kg H2 je kW_el und Jahr
+    return {
+        "Kapital": inv * anf(i, n) / h2,
+        "Fix": inv * fix_anteil / h2,
+        "Strom": p_el * lhv / (eta * 1000.0),
+    }
+
+
+def lcoh_grau(p_gas, p_co2, eta=0.76, ef=0.202, kapital=0.35, lhv=LHV_H2) -> dict:
+    """Graues Wasserstoff aus Erdgas-Dampfreformierung in €/kg H2 (Gas, CO2, Kapital+Fix)."""
+    gas_kwh = lhv / eta
+    return {"Gas": gas_kwh * p_gas / 1000.0, "CO2": gas_kwh * ef * p_co2 / 1000.0, "Kapital": kapital}
+
