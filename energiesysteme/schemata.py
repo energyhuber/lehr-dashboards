@@ -348,3 +348,154 @@ def seewind(tag=True):
     s += _text(450, 275, land_t, groesse=13, fett=True, farbe="#fdfefe") + _text(150, 275, see_t, groesse=13, fett=True, farbe="#fdfefe")
     s += _text(300, 235, t("Seewind →", "sea breeze →") if tag else t("← Landwind", "← land breeze"), groesse=15, fett=True, farbe=fl)
     return _svg(s, 600, 300)
+
+
+# ================================================================================================ weitere Erneuerbare
+ROT = ('<style>@keyframes skrot{to{transform:rotate(360deg)}} @keyframes skrotr{to{transform:rotate(-360deg)}}'
+       '@keyframes skstr{to{stroke-dashoffset:-40}}'
+       '.strahl{stroke:#f4d03f;stroke-width:2.5;stroke-dasharray:10 30;animation:skstr .9s linear infinite;fill:none}</style>')
+
+
+def _sonne(x, y, r=24):
+    s = f'<circle cx="{x}" cy="{y}" r="{r}" fill="#f4d03f"/>'
+    for w in range(0, 360, 45):
+        import math
+        c, sn = math.cos(math.radians(w)), math.sin(math.radians(w))
+        s += f'<line x1="{x + c * (r + 5)}" y1="{y + sn * (r + 5)}" x2="{x + c * (r + 16)}" y2="{y + sn * (r + 16)}" stroke="#f4d03f" stroke-width="3"/>'
+    return s
+
+
+def _rad(x, y, r, dauer=1.5, rueck=False, farbe="#5d6d7e"):
+    s = f'<g style="transform-origin:{x}px {y}px;animation:{"skrotr" if rueck else "skrot"} {dauer}s linear infinite">'
+    for w in range(0, 360, 45):
+        s += f'<path d="M {x} {y} Q {x + r * .5} {y - r * .55} {x} {y - r}" fill="none" stroke="{farbe}" stroke-width="4" transform="rotate({w} {x} {y})"/>'
+    return s + f'</g><circle cx="{x}" cy="{y}" r="{r * .25}" fill="{farbe}"/>'
+
+
+def solarthermie():
+    s = ROT + '<rect width="640" height="320" fill="#eaf6fb"/>' + _sonne(70, 55)
+    s += '<path d="M 140 300 V 150 L 300 60 L 460 150 V 300 Z" fill="#fdebd0" stroke="#7b7d7d" stroke-width="2"/>'
+    s += '<polygon points="180,128 300,60 330,77 210,145" fill="#1b4f72" stroke="#2c3e50" stroke-width="2"/>'
+    for i in range(1, 6):
+        s += f'<line x1="{180 + i * 6}" y1="{128 - i * 3.4}" x2="{210 + i * 6}" y2="{145 - i * 3.4}" stroke="#5dade2"/>'
+    for x0, y0 in [(95, 75), (105, 90), (115, 105)]:
+        s += f'<line class="strahl" x1="{x0}" y1="{y0}" x2="{x0 + 135}" y2="{y0 + 35}"/>'
+    s += _text(255, 50, t("Kollektor", "Collector"), groesse=12, fett=True)
+    s += _rohr("M 320 82 V 170 H 360 V 190", DAMPF, 5) + _rohr("M 345 285 H 230 V 140", WASSER, 5)
+    s += f'<rect x="330" y="190" width="60" height="100" rx="25" fill="#fff" stroke="{DUNKEL}" stroke-width="2"/>'
+    s += '<rect x="332" y="192" width="56" height="45" rx="20" fill="#f5b7b1"/><rect x="332" y="237" width="56" height="51" rx="20" fill="#aed6f1"/>'
+    s += f'<path d="M 360 200 q 15 10 0 20 q -15 10 0 20 q 15 10 0 20 q -15 10 0 20 V 285" fill="none" stroke="{DAMPF}" stroke-width="3"/>'
+    s += _pumpe(280, 285) + _text(360, 312, t("Speicher", "Storage tank"), groesse=12, fett=True)
+    s += f'<rect x="410" y="225" width="40" height="55" rx="5" fill="#d5dbdb" stroke="{DUNKEL}"/>' + _flammen([430], 275, 22)
+    s += _text(430, 220, t("Kessel (Nachheizung)", "Boiler (backup)"), groesse=10)
+    s += _rohr("M 390 205 H 520 V 245", "#e74c3c", 5) + _rohr("M 330 280 H 310 V 300 H 540", WASSER, 4)
+    s += f'<path d="M 520 245 h 14 v 10" fill="none" stroke="{DUNKEL}" stroke-width="4"/>' + _text(540, 240, t("Warmwasser", "Hot water"), anker="start", groesse=12)
+    s += _text(560, 296, t("Kaltwasser", "Cold water"), anker="start", groesse=12)
+    return _svg(s, 640, 320)
+
+
+def csp():
+    s = ROT + '<rect width="760" height="300" fill="#fef9e7"/>' + _sonne(80, 45)
+    s += '<path d="M 60 230 Q 160 130 260 230" fill="none" stroke="#bfc9ca" stroke-width="10"/>'
+    s += '<path d="M 60 230 Q 160 130 260 230" fill="none" stroke="#ecf0f1" stroke-width="4"/>'
+    s += '<circle cx="160" cy="165" r="8" fill="#2c3e50" stroke="#e74c3c" stroke-width="3"/>'
+    for x in (85, 120, 200, 235):
+        yy = 230 - (1 - ((x - 160) / 100) ** 2) * 100 * 0.5 - 0
+        yy = 180 + ((x - 160) / 100) ** 2 * 50
+        s += f'<path class="strahl" d="M {x} 20 V {yy} L 160 165"/>'
+    s += _text(160, 262, t("Parabolrinne: Spiegel bündeln Direktstrahlung", "Parabolic trough: mirrors concentrate direct sunlight"), groesse=12, fett=True)
+    s += _rohr("M 168 165 H 300 V 120 H 330", PRIMAER, 6) + _rohr("M 330 200 H 300 V 175 H 168", "#f8c471", 6)
+    s += f'<rect x="330" y="105" width="70" height="110" rx="12" fill="#fdf2e9" stroke="{DUNKEL}" stroke-width="2"/>'
+    s += _text(365, 230, t("Wärmeübertrager", "Heat exchanger"), groesse=11, fett=True) + _text(315, 100, t("Thermoöl ≈ 400 °C", "Thermal oil ≈ 400 °C"), anker="end", groesse=11)
+    s += f'<rect x="300" y="35" width="40" height="45" rx="8" fill="#f5b7b1" stroke="{DUNKEL}"/><rect x="350" y="35" width="40" height="45" rx="8" fill="#aed6f1" stroke="{DUNKEL}"/>'
+    s += _text(345, 28, t("Salzspeicher heiß / kalt", "Molten salt hot / cold"), groesse=11, fett=True)
+    s += _rohr("M 400 120 H 450 V 115", DAMPF, 6) + _turbine(450, 540, 115, 30, 64, "#f5eef8", 6)
+    s += f'<line x1="540" y1="115" x2="570" y2="115" stroke="{DUNKEL}" stroke-width="5"/>' + _generator(570, 90, 70, 50)
+    s += _rohr("M 515 145 V 200 H 400", WASSER, 5) + f'<path class="strom" d="M 640 115 H 700"/>' + _mast(700, 75)
+    s += _text(495, 85, t("Dampfturbine", "Steam turbine"), groesse=12, fett=True)
+    return _svg(s, 760, 300)
+
+
+def wasserkraft(pumpen=False):
+    s = ROT + '<rect width="720" height="330" fill="#eaf6fb"/>'
+    s += '<path d="M 0 120 L 200 120 L 230 300 L 0 300 Z" fill="#7b7d7d"/><path d="M 0 80 H 190 V 130 H 0 Z" fill="#5dade2"/>'
+    s += '<path d="M 190 60 L 215 60 L 240 300 L 190 300 Z" fill="#aab7b8" stroke="#566573"/>'
+    s += '<path d="M 230 300 L 720 300 L 720 330 L 0 330 L 0 300 Z" fill="#7b7d7d"/><rect x="520" y="255" width="200" height="45" fill="#5dade2"/>'
+    s += _text(80, 70, t("Oberbecken / Stausee", "Upper reservoir"), groesse=12, fett=True)
+    d_rohr = "M 180 120 L 380 250 H 420" if not pumpen else "M 420 250 H 380 L 180 120"
+    s += _rohr(d_rohr, "#2e86c1", 12)
+    s += f'<rect x="400" y="200" width="110" height="80" rx="6" fill="#fdfefe" stroke="{DUNKEL}" stroke-width="2"/>'
+    s += _rad(440, 250, 24, 1.2, rueck=pumpen, farbe="#1b4f72")
+    s += _rohr("M 464 262 H 540" if not pumpen else "M 540 262 H 464", "#2e86c1", 10)
+    s += f'<line x1="440" y1="250" x2="440" y2="215" stroke="{DUNKEL}" stroke-width="4"/>'
+    s += f'<rect x="470" y="205" width="30" height="30" rx="5" fill="#d5dbdb" stroke="{DUNKEL}"/>' + _text(485, 225, "G" if not pumpen else "M", groesse=13, fett=True)
+    s += f'<path class="strom" d="M 500 215 H 600 V 140"/>' + _mast(585, 50)
+    s += _text(455, 195, t("Turbine + Generator", "Turbine + generator") if not pumpen else t("Pumpe + Motor", "Pump + motor"), groesse=12, fett=True)
+    s += _text(620, 290, t("Unterbecken / Fluss", "Lower basin / river"), groesse=12, fett=True)
+    s += _text(330, 165, t("Fallhöhe h", "Head h"), groesse=13, fett=True, farbe="#c0392b")
+    s += '<line x1="300" y1="80" x2="300" y2="262" stroke="#c0392b" stroke-dasharray="5 4"/>'
+    s += _text(640, 120, t("Strom ins Netz", "Power to grid") if not pumpen else t("Strom aus dem Netz", "Power from grid"), groesse=12, farbe="#b7950b")
+    return _svg(s, 720, 330)
+
+
+def gezeiten():
+    s = ('<style>@keyframes sktide{0%,100%{transform:translateY(-28px)}50%{transform:translateY(28px)}}'
+         '@keyframes sktide2{0%,100%{transform:translateY(-10px)}50%{transform:translateY(10px)}}</style>') + ROT
+    s += '<rect width="720" height="300" fill="#eaf6fb"/>'
+    s += '<g style="animation:sktide 8s ease-in-out infinite"><rect x="0" y="120" width="330" height="200" fill="#2e86c1"/></g>'
+    s += '<g style="animation:sktide2 8s ease-in-out infinite;animation-delay:-2s"><rect x="370" y="120" width="350" height="200" fill="#5dade2"/></g>'
+    s += '<rect x="0" y="270" width="720" height="30" fill="#7b7d7d"/>'
+    s += f'<rect x="330" y="60" width="40" height="210" fill="#aab7b8" stroke="{DUNKEL}"/>'
+    s += f'<rect x="320" y="200" width="60" height="40" rx="6" fill="#fdfefe" stroke="{DUNKEL}"/>' + _rad(350, 220, 16, 1.0)
+    s += _text(165, 60, t("Meer: Ebbe und Flut", "Sea: ebb and flow"), groesse=13, fett=True)
+    s += _text(545, 60, t("Becken hinter dem Damm", "Basin behind the dam"), groesse=13, fett=True)
+    s += _text(350, 52, t("Damm mit Turbine", "Dam with turbine"), groesse=12, fett=True)
+    s += _text(545, 80, t("Wasserstand folgt verzögert –", "Level follows with a delay –"), groesse=11)
+    s += _text(545, 95, t("die Höhendifferenz treibt die Turbine", "the height difference drives the turbine"), groesse=11)
+    return _svg(s, 720, 300)
+
+
+def biogas():
+    s = ROT + '<rect width="760" height="300" fill="#f4f6f6"/>'
+    s += '<rect x="0" y="250" width="760" height="50" fill="#a9cce3" opacity=".4"/>'
+    for i, x in enumerate(range(20, 110, 18)):
+        s += f'<path d="M {x} 245 V 200" stroke="#6b8e23" stroke-width="3"/><ellipse cx="{x + 4}" cy="210" rx="5" ry="10" fill="#f4d03f"/>'
+    s += _text(65, 270, t("Mais, Gülle, Reststoffe", "Maize, manure, residues"), groesse=11, fett=True)
+    s += _rohr("M 120 230 H 180", BRENNST, 8)
+    s += '<path d="M 180 250 V 160 Q 270 70 360 160 V 250 Z" fill="#a9dfbf" stroke="#2c3e50" stroke-width="2"/>'
+    s += '<path d="M 180 250 V 190 H 360 V 250 Z" fill="#7e5109" opacity=".7"/>'
+    for i, x in enumerate(range(200, 350, 14)):
+        s += f'<circle class="blase" style="animation-delay:-{i * .23:.2f}s" cx="{x}" cy="205" r="4" fill="#f4d03f"/>'
+    s += _text(270, 280, t("Fermenter (≈ 40 °C, ohne Sauerstoff)", "Digester (≈ 40 °C, no oxygen)"), groesse=12, fett=True)
+    s += _text(270, 140, "CH₄ + CO₂", groesse=14, fett=True)
+    s += _rohr("M 270 105 V 60 H 460 V 130", "#f4d03f", 7)
+    s += f'<rect x="430" y="130" width="100" height="70" rx="8" fill="#d5dbdb" stroke="{DUNKEL}" stroke-width="2"/>'
+    s += _rad(465, 165, 18, .5) + _text(480, 220, t("BHKW (Gasmotor)", "CHP unit (gas engine)"), groesse=12, fett=True)
+    s += f'<line x1="483" y1="165" x2="530" y2="165" stroke="{DUNKEL}" stroke-width="4"/>' + _generator(530, 140, 60, 50)
+    s += f'<path class="strom" d="M 590 165 H 680"/>' + _mast(680, 120)
+    s += _rohr("M 480 200 V 240 H 600", WAERME, 6)
+    for x in (610, 660):
+        s += _haus(x, 225, 36)
+    s += _text(690, 110, t("Strom ≈ 40 %", "Power ≈ 40 %"), groesse=12, fett=True, farbe="#b7950b")
+    s += _text(640, 290, t("Wärme ≈ 45 %", "Heat ≈ 45 %"), groesse=12, fett=True, farbe=WAERME)
+    s += _text(360, 50, t("Biogas (≈ 53 % Methan)", "Biogas (≈ 53 % methane)"), groesse=12, fett=True)
+    return _svg(s, 760, 300)
+
+
+def geothermie():
+    s = ROT + '<rect width="640" height="360" fill="#eaf6fb"/>'
+    for i, (y0, farbe, txt) in enumerate([(90, "#d4ac0d", ""), (150, "#ca6f1e", ""), (220, "#a04000", ""), (290, "#78281f", "")]):
+        s += f'<rect x="0" y="{y0}" width="640" height="{70 if i < 3 else 70}" fill="{farbe}" opacity=".75"/>'
+    s += '<rect x="0" y="290" width="640" height="70" fill="#922b21" opacity=".9"/>'
+    s += _text(560, 330, t("Heißwasser-Reservoir", "Hot water reservoir"), groesse=12, fett=True, farbe="#fdfefe")
+    s += _text(560, 346, t("z. B. Malm, 2–4 km, ≈ 120 °C", "e.g. Malm, 2–4 km, ≈ 120 °C"), groesse=11, farbe="#fdfefe")
+    s += _rohr("M 180 320 V 60 H 250", DAMPF, 7) + _rohr("M 330 60 H 400 V 320", WASSER, 7)
+    s += _text(160, 200, t("Förderbohrung", "Production well"), anker="end", groesse=12, fett=True)
+    s += _text(420, 200, t("Reinjektion", "Reinjection"), anker="start", groesse=12, fett=True)
+    s += f'<rect x="250" y="30" width="80" height="50" rx="8" fill="#fdf2e9" stroke="{DUNKEL}" stroke-width="2"/>'
+    s += _text(290, 25, t("Wärmeübertrager", "Heat exchanger"), groesse=12, fett=True)
+    s += _rohr("M 290 30 V 10 H 520 V 55", WAERME, 5) + _rohr("M 540 55 V 20 H 600", "#f0b27a", 4)
+    for x in (480, 540):
+        s += _haus(x, 60, 40)
+    s += _text(560, 120, t("Fernwärme", "District heat"), groesse=12, fett=True, farbe=WAERME)
+    return _svg(s, 640, 360)

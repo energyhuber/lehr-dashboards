@@ -8,6 +8,7 @@ import streamlit as st
 from kurs import de, t
 from oeko import profile_laden
 from quiz import selbsttest
+from schemata import biogas, csp, geothermie, gezeiten, solarthermie, wasserkraft, zeige as schema
 
 RHO_W, G = 1000.0, 9.81
 
@@ -49,6 +50,7 @@ tabs = st.tabs([t("🌡️ Solarthermie", "🌡️ Solar thermal"), "🪞 CSP", 
 # 1  Solarthermie
 # ==============================================================================================
 with tabs[0]:
+    schema(solarthermie())
     st.subheader(t("Übung: Warmwasser mit Solarthermie", "Exercise: hot water with solar thermal"))
     st.markdown(t("Kollektoren (Flach- oder Vakuumröhrenkollektor) erwärmen eine Solarflüssigkeit, die über einen Wärmetauscher "
                   "den Speicher lädt; der Kessel heizt bei Bedarf nach.",
@@ -91,6 +93,7 @@ with tabs[0]:
 # 2  CSP
 # ==============================================================================================
 with tabs[1]:
+    schema(csp())
     st.subheader(t("Übung: Parabolrinnenkraftwerk – wie viel Spiegelfläche?", "Exercise: parabolic trough plant – how much mirror area?"))
     st.markdown(t("Spiegel bündeln die **Direktstrahlung** auf ein Absorberrohr, ein Thermoöl wird auf rund 400 °C erhitzt und "
                   "treibt über einen Dampfkreislauf eine Turbine an. Mit **thermischem Speicher** (Salzschmelze) läuft das "
@@ -123,6 +126,10 @@ with tabs[1]:
 # 3  Wasserkraft
 # ==============================================================================================
 with tabs[2]:
+    betrieb = st.segmented_control(t("Betrieb", "Mode"), [t("Turbinieren (Strom erzeugen)", "Generating"),
+                                                          t("Pumpen (Strom speichern)", "Pumping (storing power)")],
+                                   default=t("Turbinieren (Strom erzeugen)", "Generating"), key="er_betrieb")         or t("Turbinieren (Strom erzeugen)", "Generating")
+    schema(wasserkraft(pumpen=betrieb == t("Pumpen (Strom speichern)", "Pumping (storing power)")))
     st.subheader(t("Leistung eines Wasserkraftwerks", "Power of a hydro plant"))
     st.latex(r"P = \eta \cdot \rho \cdot g \cdot \dot V \cdot h")
     c1, c2 = st.columns([1, 1.5])
@@ -175,6 +182,7 @@ with tabs[2]:
 # 4  Meer
 # ==============================================================================================
 with tabs[3]:
+    schema(gezeiten())
     st.subheader(t("Übung: Gezeitenkraftwerk – wie viel Energie steckt im Tidenhub?",
                    "Exercise: tidal power plant – how much energy is in the tidal range?"))
     st.latex(r"E = \tfrac{1}{2}\,\rho\,g\,A\,h^2")
@@ -207,6 +215,7 @@ with tabs[3]:
 # 5  Biomasse
 # ==============================================================================================
 with tabs[4]:
+    schema(biogas())
     c1, c2 = st.columns(2)
     with c1:
         st.subheader(t("Übung: Biogas – wie viel Fläche?", "Exercise: biogas – how much land?"))
@@ -254,6 +263,7 @@ with tabs[4]:
 # 6  Geothermie
 # ==============================================================================================
 with tabs[5]:
+    schema(geothermie())
     st.subheader(t("Geothermisches Heizwerk: Wie viel Wärme liefert eine Bohrung?",
                    "Geothermal heating plant: how much heat does a well deliver?"))
     st.latex(r"\dot Q = \dot m \cdot c_p \cdot (T_\text{Förder} - T_\text{Rückgabe})")
