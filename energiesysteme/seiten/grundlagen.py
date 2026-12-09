@@ -179,14 +179,47 @@ with tabs[1]:
     ergebnis = {n: float(np.prod([w for _, w in sch])) for n, sch in angepasst.items()}
     c1, c2 = st.columns([1.3, 1])
     with c1:
-        fig = go.Figure()
+        # je Kette ein Sankey; Mobilität je 100 % Strom, Übungen in MWh für 10 MWh Wärme
+        quelle = t("EE-Strom", "RE power") if wahl != list(KETTEN)[1] else t("Erdgas", "Natural gas")
+        einheit = "%" if mob else "MWh"
+        flussdaten, groesste = {}, 0.0
         for n, sch in angepasst.items():
-            stufen = np.cumprod([1.0] + [w for _, w in sch]) * 100
-            fig.add_scatter(x=[t("Start", "Start")] + [s for s, _ in sch], y=stufen, mode="lines+markers+text", name=n,
-                            text=[f"{v:.0f} %" for v in stufen], textposition="top center")
-        layout(fig, 420, yaxis_title=t("verbleibende Energie (%)", "remaining energy (%)"),
-               title=t("Was von 100 % übrig bleibt", "What is left of 100 %"))
-        st.plotly_chart(fig, width="stretch")
+            e = [100.0 if mob else 10.0 / ergebnis[n]]
+            for _, w in sch:
+                e.append(e[-1] * w)
+            flussdaten[n] = e
+            groesste = max(groesste, max(e))
+        for n, sch in angepasst.items():
+            e = flussdaten[n]
+            k = len(sch)
+            labels = [quelle] + [s for s, _ in sch] + [t("Nutzenergie", "Useful energy"), t("Verluste", "Losses")]
+            farben = ["#2e8b57" if quelle != t("Erdgas", "Natural gas") else "#e67e22"] + ["#5d6d7e"] * k + ["#2c6fbb", "#bdc3c7"]
+            i_nutz, i_verl = k + 1, k + 2
+            src, tgt, val, col = [0], [1], [e[0]], ["rgba(52,152,219,0.45)"]
+            for j in range(1, k + 1):
+                nach = j + 1 if j < k else i_nutz
+                src.append(j); tgt.append(nach); val.append(e[j]); col.append("rgba(52,152,219,0.45)")
+                diff = e[j - 1] - e[j]
+                if diff > 1e-9:
+                    src.append(j); tgt.append(i_verl); val.append(diff); col.append("rgba(149,165,166,0.45)")
+                elif diff < -1e-9:                                         # Wärmepumpe: Umweltwärme kommt hinzu
+                    labels.append(t("Umweltwärme", "Ambient heat")); farben.append("#85c1e9")
+                    src.append(len(labels) - 1); tgt.append(j); val.append(-diff); col.append("rgba(133,193,233,0.5)")
+            spitze = max(max(e), e[0] + sum(v for s_, v in zip(src, val) if labels[s_] == t("Umweltwärme", "Ambient heat")))
+            hoehe = int(110 + 230 * spitze / max(groesste, 1e-9)) if not mob else 230
+            fig = go.Figure(go.Sankey(
+                arrangement="snap", valueformat=".1f", valuesuffix=f" {einheit}",
+                node=dict(label=labels, color=farben, pad=14, thickness=14),
+                link=dict(source=src, target=tgt, value=val, color=col)))
+            eta_txt = f"η_ges = {zahl(ergebnis[n] * 100, 0)} %" if ergebnis[n] <= 1 else f"{zahl(ergebnis[n], 2)} kWh_th/kWh"
+            fig.update_layout(height=hoehe, margin=dict(l=10, r=10, t=34, b=6),
+                              title=dict(text=f"<b>{n}</b> · {eta_txt}"
+                                         + ("" if mob else f" · {t('Einsatz', 'input')} {zahl(e[0], 1)} MWh"), font_size=14))
+            st.plotly_chart(fig, width="stretch", key=f"gl_sankey_{n}")
+        st.caption(t("Breite der Bänder = Energiemenge. Grau: Verluste, hellblau: Umweltwärme der Wärmepumpe."
+                     + ("" if mob else " Die Höhe der Diagramme ist maßstäblich zum größten Fluss."),
+                     "Band width = amount of energy. Grey: losses, light blue: ambient heat of the heat pump."
+                     + ("" if mob else " Diagram heights are scaled to the largest flow.")))
     with c2:
         if mob:
             bedarf = st.slider(t("Nutzenergie am Rad (kWh/100 km)", "Useful energy at the wheel (kWh/100 km)"),
