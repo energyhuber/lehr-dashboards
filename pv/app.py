@@ -61,13 +61,37 @@ def animation(js_datei: str, cfg: dict, hoehe: int, leiste: bool = True, caption
 
 
 st.title(t("☀️ Photovoltaik: vom Photon bis zur Steckdose", "☀️ Photovoltaics: from photon to socket"))
-tab1, tab2, tab3, tab4, tab5 = st.tabs([
+tab0, tab1, tab2, tab3, tab4, tab5 = st.tabs([
+    t("☀️ Sonne → Steckdose", "☀️ Sun → socket"),
     t("① pn-Übergang", "① p-n junction"),
     t("② Photon → Strom", "② Photon → electricity"),
     t("③ Kennlinie & MPP-Tracker", "③ I-V curve & MPP tracker"),
     t("④ Auslegung Einfamilienhaus", "④ Sizing a family home"),
     t("⑤ Energieflüsse", "⑤ Energy flows"),
 ])
+
+# =========================================================================== 0 Einstieg
+with tab0:
+    st.markdown(t(
+        "Sonnenlicht besteht aus **Photonen**. Treffen sie auf die Solarzelle, lösen sie **Elektronen** aus, die als "
+        "Gleichstrom (DC) durchs Kabel fließen. Der **Wechselrichter** macht daraus Wechselstrom (AC) für Haus und Netz. "
+        "Schalte zwischen Sonne, Wolken und Nacht um – die Lupe zeigt, was in der Zelle passiert.",
+        "Sunlight consists of **photons**. When they hit the solar cell they release **electrons** that flow through the "
+        "cable as direct current (DC). The **inverter** turns this into alternating current (AC) for the house and grid. "
+        "Switch between sun, clouds and night – the magnifier shows what happens inside the cell."))
+    animation("anim_intro.js", dict(eta=0.20, L=dict(
+        sonne=t("☀️ Sonne", "☀️ Sun"), wolken=t("⛅ Wolken", "⛅ Clouds"), nacht=t("🌙 Nacht", "🌙 Night"),
+        modul=t("PV-Modul", "PV module"), wr=t("Wechselrichter", "Inverter"), netz=t("Netz", "Grid"), haus=t("Haus", "House"),
+        photonen=t("Photonen", "Photons"), lupe=t("Lupe: Solarzelle", "Magnifier: solar cell"),
+        einstr=t("Einstrahlung", "Irradiance"), strom=t("Strom", "Power"))), 460, leiste=True)
+    c1, c2, c3 = st.columns(3)
+    c1.metric(t("Solarkonstante (außerhalb der Atmosphäre)", "Solar constant (outside the atmosphere)"), "1.361 W/m²" if DE else "1,361 W/m²")
+    c2.metric(t("Spitze am Boden (klarer Himmel)", "Peak at ground (clear sky)"), "≈ 1.000 W/m²" if DE else "≈ 1,000 W/m²")
+    c3.metric(t("Jahressumme in Deutschland", "Annual total in Germany"), "≈ 1.000–1.200 kWh/m²" if DE else "≈ 1,000–1,200 kWh/m²")
+    st.caption(t("Ein Modul mit 20 % Wirkungsgrad liefert bei voller Sonne rund 200 W je m². Wie die Zelle das macht, "
+                 "zeigen die nächsten Reiter ① und ②.",
+                 "A module with 20 % efficiency delivers about 200 W per m² in full sun. How the cell does it is shown "
+                 "in the next tabs ① and ②."))
 
 # =========================================================================== 1 pn-Übergang
 with tab1:
