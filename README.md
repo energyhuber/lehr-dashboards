@@ -14,6 +14,9 @@ die Einzel-Adressen unten funktionieren weiter. Abschnitte ohne Inhalt sind als 
   LCOE-Rechner mit Technologievergleich und Sensitivitäten, Übungen mit Lösungsweg, Quiz.
 - **Strommärkte:** Angebot & Nachfrage (Monopol, externe Effekte), Grenzkosten & Gebot, Merit Order,
   stündliche Dispatch-Simulation (Profile 2017 aus `energiesysteme/daten/`), Marktwert von Wind & PV, Marktdesign.
+- **Quiz** (`/quiz`): Selbsttest zu allen Abschnitten und Live-Quiz wie Mentimeter – Lehrperson startet eine
+  Runde, Studierende antworten per Code/QR-Code am Handy, Ergebnisse erscheinen live. Fragen in
+  `energiesysteme/quizfragen.py`; die Antworten liegen nur im Arbeitsspeicher der App (kein Deployment während der Vorlesung).
 - Rechenkern ohne Streamlit: `energiesysteme/oeko.py`.
 
 ## Einzel-Apps

@@ -21,5 +21,6 @@ seiten = [
     st.Page("seiten/pv.py", title=t("Photovoltaik", "Photovoltaics"), icon="☀️", url_path="pv"),
     st.Page("seiten/wirtschaftlichkeit.py", title=t("Wirtschaftlichkeit", "Economics"), icon="💶", url_path="wirtschaftlichkeit"),
     st.Page("seiten/strommaerkte.py", title=t("Strommärkte", "Electricity markets"), icon="📈", url_path="strommaerkte"),
+    st.Page("seiten/quiz.py", title="Quiz", icon="🎯", url_path="quiz"),
 ]
 st.navigation(seiten).run()

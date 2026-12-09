@@ -27,6 +27,9 @@ ABSCHNITTE = [
     ("seiten/strommaerkte.py", "📈", t("Strommärkte", "Electricity markets"),
      t("Angebot & Nachfrage, Merit Order, Dispatch-Simulation, Marktwert von Wind & PV",
        "Supply & demand, merit order, dispatch simulation, market value of wind & PV"), True),
+    ("seiten/quiz.py", "🎯", "Quiz",
+     t("Selbsttest zu allen Abschnitten und Live-Quiz für die Vorlesung (alle antworten am Handy)",
+       "Self-test for all sections and live quiz for the lecture (everyone answers on their phone)"), True),
 ]
 
 spalten = st.columns(3)

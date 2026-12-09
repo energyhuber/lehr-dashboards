@@ -1,4 +1,4 @@
-"""Abschnitt Wirtschaftlichkeit: Wert des Geldes, Investitionsrechnung, LCOE, Übungen (Kap. 6)."""
+"""Abschnitt Wirtschaftlichkeit: Barwert, Kapitalwert, Annuität, LCOE, Übungen, Quiz (Kap. 6)."""
 
 import numpy as np
 import pandas as pd
@@ -6,6 +6,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from kurs import de, t
+from quiz import implizit_zins, selbsttest
 from oeko import (BRENNSTOFFPREISE, TECHNOLOGIEN, amortisation, anf, barwert, interner_zinsfuss,
                   lcoe_diskontiert, lcoe_teile)
 
@@ -25,140 +26,90 @@ def layout(fig, hoehe=380, **kw):
 
 st.title(t("💶 Wirtschaftlichkeit", "💶 Economics"))
 st.markdown(t(
-    "Was ist Geld in der Zukunft heute wert – und was kostet deshalb eine Kilowattstunde aus Wind, "
-    "PV, Kohle oder Gas? Von der eigenen Zeitpräferenz über Kapitalwert und Annuität bis zu den "
+    "Was ist eine Zahlung in der Zukunft heute wert – und was kostet deshalb eine Kilowattstunde aus Wind, "
+    "PV, Kohle oder Gas? Vom **Barwert** über **Kapitalwert** und **Annuität** bis zu den "
     "**Stromgestehungskosten (LCOE)**.",
-    "What is future money worth today – and what does that mean for the cost of a kilowatt-hour "
-    "from wind, PV, coal or gas? From your own time preference via net present value and annuity "
+    "What is a future payment worth today – and what does that mean for the cost of a kilowatt-hour "
+    "from wind, PV, coal or gas? From **present value** via **net present value** and **annuity** "
     "to the **levelised cost of electricity (LCOE)**."))
 
-tabs = st.tabs([t("⏳ Wert des Geldes – Experiment", "⏳ Time value of money – experiment"),
-                t("📊 Investitionsrechnung", "📊 Investment appraisal"),
-                t("⚡ LCOE-Rechner", "⚡ LCOE calculator"),
-                t("🧮 Übungen & Quiz", "🧮 Exercises & quiz")])
+tabs = st.tabs([t("⏳ Barwert", "⏳ Present value"),
+                t("📊 Kapitalwert & Annuität", "📊 NPV & annuity"),
+                t("⚡ Stromgestehungskosten (LCOE)", "⚡ Levelised cost (LCOE)"),
+                t("🧮 Übungen", "🧮 Exercises"),
+                t("🎯 Quiz", "🎯 Quiz")])
 
 # ==============================================================================================
-# 1  Wert des Geldes – Experiment
+# 1  Barwert
 # ==============================================================================================
 with tabs[0]:
-    st.subheader(t("Experiment: Wie viel ist dir Warten wert?", "Experiment: what is waiting worth to you?"))
-    st.markdown(t(
-        "Beantworte die Fragen spontan – es gibt kein Richtig oder Falsch. Aus deinen Antworten "
-        "berechnet das Dashboard deinen **persönlichen Diskontierungszins**.",
-        "Answer spontaneously – there is no right or wrong. From your answers the dashboard "
-        "computes your **personal discount rate**."))
+    with st.container(border=True):
+        e1, e2, e3 = st.columns([2.2, 1, 1.2])
+        heute = e1.slider(t("🧪 Mini-Experiment: Jemand verspricht dir sicher **1.000 € in 10 Jahren**. "
+                            "Für wie viel verkaufst du das heute?",
+                            "🧪 Mini experiment: someone promises you **€1,000 in 10 years** for sure. "
+                            "For how much would you sell it today?"), 100, 1000, 700, 10, format="%d €", key="exp_c")
+        e2.metric(t("dein Zins", "your rate"), f"{implizit_zins(heute) * 100:.1f} %")
+        with e3:
+            st.caption(t("Genau das ist Diskontieren: Zukünftiges Geld ist heute weniger wert. "
+                         "Im Live-Quiz vergleicht die ganze Gruppe ihre Antworten.",
+                         "This is discounting: future money is worth less today. "
+                         "In the live quiz the whole group compares answers."))
+            st.page_link("seiten/quiz.py", label=t("→ Live-Quiz", "→ live quiz"), icon="🎯")
 
-    BETRAEGE = [101, 103, 105, 110, 120, 150, 200]
-    SPAETER_A, SPAETER_B = t("in 1 Jahr", "in 1 year"), t("in 6 Jahren", "in 6 years")
-    with st.form("experiment"):
-        c1, c2 = st.columns(2)
-        with c1:
-            st.markdown(t("**A)** Du hast 100 € gewonnen. Was nimmst du?",
-                          "**A)** You have won €100. Which do you take?"))
-            wahl_a = [st.radio(t(f"100 € heute  oder  {b} € in 1 Jahr", f"€100 today  or  €{b} in 1 year"),
-                               [t("heute", "today"), SPAETER_A], horizontal=True, key=f"a{b}")
-                      for b in BETRAEGE]
-        with c2:
-            st.markdown(t("**B)** Gleiche Frage – nur liegt alles 5 Jahre in der Zukunft:",
-                          "**B)** Same question – but everything lies 5 years in the future:"))
-            wahl_b = [st.radio(t(f"100 € in 5 Jahren  oder  {b} € in 6 Jahren",
-                                 f"€100 in 5 years  or  €{b} in 6 years"),
-                               [t("in 5 Jahren", "in 5 years"), SPAETER_B], horizontal=True, key=f"b{b}")
-                      for b in BETRAEGE]
-        st.markdown(t("**C)** Jemand verspricht dir sicher **1.000 € in 10 Jahren**. Für welchen Betrag "
-                      "würdest du dieses Versprechen **heute** verkaufen?",
-                      "**C)** Someone promises you **€1,000 in 10 years** for sure. For how much would "
-                      "you sell this promise **today**?"))
-        wahl_c = st.slider(t("Verkaufspreis heute (€)", "Selling price today (€)"), 100, 1000, 700, 10)
-        fertig = st.form_submit_button(t("Auswerten", "Evaluate"), type="primary")
-
-    def schwelle(wahl, spaeter):
-        """Kleinster Betrag, ab dem gewartet wird → impliziter Jahreszins (None: nie gewartet)."""
-        for b, w in zip(BETRAEGE, wahl):
-            if w == spaeter:
-                return b / 100 - 1
-        return None
-
-    if fertig:
-        st.session_state["exp"] = (schwelle(wahl_a, SPAETER_A), schwelle(wahl_b, SPAETER_B),
-                                   (1000 / wahl_c) ** (1 / 10) - 1)
-
-    if "exp" in st.session_state:
-        r_a, r_b, r_c = st.session_state["exp"]
-        fmt = lambda r: "> 100 %" if r is None else f"{r * 100:.0f} %"
-        m1, m2, m3 = st.columns(3)
-        m1.metric(t("A) heute ↔ 1 Jahr", "A) today ↔ 1 year"), fmt(r_a))
-        m2.metric(t("B) 5 ↔ 6 Jahre", "B) 5 ↔ 6 years"), fmt(r_b))
-        m3.metric(t("C) 10 Jahre", "C) 10 years"), f"{r_c * 100:.1f} % p.a.")
-        st.caption(t("Angegeben ist jeweils der Zins, ab dem du lieber wartest (bei A/B die erste "
-                     "Zeile, in der du „später“ gewählt hast).",
-                     "Shown is the interest rate from which you prefer to wait (for A/B the first row "
-                     "in which you chose “later”)."))
-        if r_a is not None and r_b is not None and r_a > r_b + 0.005:
-            st.info(t(
-                "**Gegenwartspräferenz (Present Bias):** Zwischen *heute* und *in einem Jahr* verlangst du "
-                "mehr Zins als zwischen *5 und 6 Jahren* – obwohl der Abstand jeweils ein Jahr ist. "
-                "Das ist typisch menschlich („hyperbolisches Diskontieren“). Die Investitionsrechnung "
-                "nutzt dagegen einen **konstanten** Zinssatz für jedes Jahr.",
-                "**Present bias:** between *today* and *in one year* you demand more interest than between "
-                "*years 5 and 6* – although the gap is one year in both cases. This is typically human "
-                "(“hyperbolic discounting”). Investment appraisal instead uses a **constant** rate for every year."))
-        elif r_a is not None and r_b is not None:
-            st.success(t("Deine Antworten A und B sind zeitkonsistent – du diskontierst jedes Jahr gleich, "
-                         "genau wie die Investitionsrechnung.",
-                         "Your answers A and B are time-consistent – you discount every year equally, "
-                         "just like investment appraisal."))
-        st.markdown(t(f"👉 Notiere deinen Zins aus C (**{r_c * 100:.1f} %**) – in der Vorlesung vergleichen "
-                      "wir die Werte der Gruppe.",
-                      f"👉 Note your rate from C (**{r_c * 100:.1f} %**) – in class we compare the group's values."))
-
-    st.divider()
-    st.subheader(t("Auf- und Abzinsen", "Compounding and discounting"))
+    st.subheader(t("Barwert einer einzelnen Zahlung", "Present value of a single payment"))
     c1, c2 = st.columns([1, 2])
     with c1:
-        r_vorschlag = st.session_state.get("exp", (None, None, 0.05))[2]
-        zins = st.slider(t("Zinssatz i (%)", "Interest rate i (%)"), 0.0, 20.0,
-                         float(round(min(max(r_vorschlag * 100, 0), 20) * 2) / 2), 0.5, key="zins_tvm") / 100
-        jahre = st.slider(t("Jahre n", "Years n"), 1, 40, 20, key="jahre_tvm")
-        st.latex(r"K_n = K_0\,(1+i)^n \qquad K_0 = \frac{K_n}{(1+i)^n}")
-        st.metric(t(f"Endwert von 100 € nach {jahre} Jahren", f"Future value of €100 after {jahre} years"),
-                  f"{eur(100 * (1 + zins) ** jahre)} €")
-        st.metric(t(f"Barwert von 100 € in {jahre} Jahren", f"Present value of €100 in {jahre} years"),
-                  f"{eur(100 / (1 + zins) ** jahre, 2)} €")
-        if zins > 0:
-            st.caption(t(f"Faustregel 72: Verdopplung nach ≈ 72 / {zins * 100:.1f} ≈ {72 / (zins * 100):.0f} Jahren.",
-                         f"Rule of 72: doubling after ≈ 72 / {zins * 100:.1f} ≈ {72 / (zins * 100):.0f} years."))
+        st.latex(r"K_0 = \frac{K_t}{(1+i)^t}")
+        bw_betrag = st.number_input(t("Zahlung K_t (€)", "Payment K_t (€)"), 1, 1_000_000, 1000, 100, key="bw_k")
+        bw_t = st.slider(t("Zeitpunkt t (Jahre)", "Time t (years)"), 0, 40, 10, key="bw_t")
+        bw_i = st.slider(t("Kalkulationszins i (%)", "Discount rate i (%)"), 0.0, 15.0, 5.0, 0.5, key="bw_i") / 100
+        df_t = 1 / (1 + bw_i) ** bw_t
+        st.metric(t("Abzinsungsfaktor", "Discount factor"), f"{df_t:.4f}")
+        st.metric(t("Barwert K₀", "Present value K₀"), f"{eur(bw_betrag * df_t, 2)} €")
     with c2:
         n = np.arange(0, 41)
         fig = go.Figure()
         for r, dash in [(0.02, "dot"), (0.05, "dash"), (0.10, "dashdot")]:
-            fig.add_scatter(x=n, y=100 / (1 + r) ** n, name=f"{r * 100:.0f} %", line=dict(dash=dash, width=1.5))
-        fig.add_scatter(x=n, y=100 / (1 + zins) ** n, name=t(f"gewählt: {zins * 100:.1f} %", f"selected: {zins * 100:.1f} %"),
+            fig.add_scatter(x=n, y=bw_betrag / (1 + r) ** n, name=f"i = {r * 100:.0f} %",
+                            line=dict(dash=dash, width=1.5))
+        fig.add_scatter(x=n, y=bw_betrag / (1 + bw_i) ** n, name=t(f"gewählt: {bw_i * 100:.1f} %", f"selected: {bw_i * 100:.1f} %"),
                         line=dict(width=4, color="#c0392b"))
-        fig.add_vline(x=jahre, line_dash="dot", line_color="grey")
-        layout(fig, title=t("Barwert von 100 €, die in n Jahren gezahlt werden",
-                            "Present value of €100 paid in n years"),
+        fig.add_scatter(x=[bw_t], y=[bw_betrag * df_t], mode="markers", marker=dict(size=12, color="#c0392b"),
+                        showlegend=False)
+        layout(fig, 380, title=t(f"Barwert von {eur(bw_betrag)} €, gezahlt in t Jahren",
+                                 f"Present value of €{eur(bw_betrag)} paid in t years"),
                xaxis_title=t("Jahre bis zur Zahlung", "Years until payment"), yaxis_title="€")
         st.plotly_chart(fig, width="stretch")
 
-    with st.expander(t("📚 Warum ist Geld heute mehr wert als morgen?", "📚 Why is money worth more today than tomorrow?")):
-        st.markdown(t(
-            "- **Opportunitätskosten:** Heute erhaltenes Geld kann angelegt werden und Zinsen bringen.\n"
-            "- **Inflation:** Mit demselben Betrag kann man später weniger kaufen.\n"
-            "- **Risiko:** Ein Versprechen für die Zukunft kann ausfallen – dafür verlangt man einen Aufschlag.\n"
-            "- **Konsumpräferenz:** Menschen konsumieren lieber jetzt als später.\n\n"
-            "In der Energiewirtschaft fasst der **Kalkulationszins** (oft WACC, *weighted average cost of capital*) "
-            "diese Effekte zusammen. Typisch: 3–5 % für Wind/PV mit gesicherter Vergütung, 6–10 % für "
-            "Projekte mit Marktrisiko. Weil Wind und PV fast nur Investitionskosten haben, reagieren ihre "
-            "Stromgestehungskosten besonders stark auf den Zins – probiere das im LCOE-Rechner aus.",
-            "- **Opportunity cost:** money received today can be invested and earn interest.\n"
-            "- **Inflation:** the same amount buys less later.\n"
-            "- **Risk:** a promise for the future may fail – this requires a premium.\n"
-            "- **Consumption preference:** people prefer to consume now rather than later.\n\n"
-            "In the energy industry the **discount rate** (often WACC, *weighted average cost of capital*) "
-            "combines these effects. Typical: 3–5 % for wind/PV with guaranteed remuneration, 6–10 % for "
-            "projects with market risk. Because wind and PV have almost only investment costs, their LCOE "
-            "reacts particularly strongly to the interest rate – try it in the LCOE calculator."))
+    st.subheader(t("Barwert mehrerer gleich hoher Zahlungen", "Present value of several equal payments"))
+    c1, c2 = st.columns([1, 2])
+    with c1:
+        st.latex(r"K_0 = Z \cdot \underbrace{\frac{(1+i)^n - 1}{i\,(1+i)^n}}_{\text{RBF}} \;=\; \frac{Z}{\text{ANF}}")
+        rz = st.number_input(t("Jährliche Zahlung Z (€/a)", "Annual payment Z (€/a)"), 1, 1_000_000, 100, 10, key="rbf_z")
+        rn = st.slider(t("Anzahl Jahre n", "Number of years n"), 1, 40, 20, key="rbf_n")
+        ri = st.slider(t("Kalkulationszins i (%)", "Discount rate i (%)"), 0.0, 15.0, 5.0, 0.5, key="rbf_i") / 100
+        rbf = 1 / anf(ri, rn)
+        st.metric(t("Rentenbarwertfaktor RBF", "Present value annuity factor"), f"{rbf:.3f}")
+        st.metric(t("Barwert aller Zahlungen", "Present value of all payments"), f"{eur(rz * rbf)} €",
+                  t(f"nominal {eur(rz * rn)} €", f"nominal €{eur(rz * rn)}"), delta_color="off")
+    with c2:
+        jj = np.arange(1, rn + 1)
+        fig = go.Figure()
+        fig.add_bar(x=jj, y=np.full(rn, rz), name=t("Zahlung (nominal)", "Payment (nominal)"), marker_color="#c8d6ea")
+        fig.add_bar(x=jj, y=rz / (1 + ri) ** jj, name=t("Barwert", "Present value"), marker_color="#3b6fb6")
+        layout(fig, 380, barmode="overlay", xaxis_title=t("Jahr", "Year"), yaxis_title="€",
+               title=t("Jede spätere Zahlung zählt heute weniger – die Summe der blauen Balken ist der Barwert",
+                       "Each later payment counts less today – the sum of the blue bars is the present value"))
+        st.plotly_chart(fig, width="stretch")
+    st.info(t(
+        "**Warum diskontieren?** Geld heute kann angelegt werden (Opportunitätskosten), Inflation mindert die Kaufkraft, "
+        "und zukünftige Zahlungen sind unsicher. In der Energiewirtschaft fasst der **Kalkulationszins** (oft WACC) das "
+        "zusammen: typisch 3–5 % für Wind/PV mit gesicherter Vergütung, 6–10 % bei Marktrisiko.",
+        "**Why discount?** Money today can be invested (opportunity cost), inflation reduces purchasing power, and future "
+        "payments are uncertain. In the energy industry the **discount rate** (often WACC) combines this: typically "
+        "3–5 % for wind/PV with guaranteed remuneration, 6–10 % with market risk."))
+
 
 # ==============================================================================================
 # 2  Investitionsrechnung
@@ -275,21 +226,21 @@ with tabs[1]:
             "money back – at high rates sometimes never."))
 
 # ==============================================================================================
-# 3  LCOE-Rechner
+# 3  Stromgestehungskosten (LCOE)
 # ==============================================================================================
 with tabs[2]:
     st.subheader(t("Stromgestehungskosten (LCOE)", "Levelised cost of electricity (LCOE)"))
     st.markdown(t(
-        "Stromgestehungskosten sind die **Vollkosten je erzeugter Kilowattstunde**. Mit der Annuitätenmethode "
-        "wird die Investition in gleiche Jahresraten zerlegt („Jahresscheibe“) und durch die jährliche "
-        "Strommenge geteilt:",
-        "The levelised cost of electricity is the **full cost per kilowatt-hour generated**. Using the annuity "
-        "method, the investment is split into equal annual payments (“annual slice”) and divided by the "
-        "annual electricity output:"))
-    st.latex(r"\text{LCOE} = \underbrace{\frac{I_0\cdot\text{ANF} + c_\text{fix}}{\text{VLS}}}_{\text{Kapital + Fixkosten}}"
-             r" + \underbrace{\frac{c_\text{Br}}{\eta}}_{\text{Brennstoff}}"
-             r" + \underbrace{\frac{e_{\text{CO}_2}\cdot p_{\text{CO}_2}}{\eta}}_{\text{CO}_2}"
-             r"\qquad\left[\tfrac{€}{\text{MWh}_\text{el}}\right]")
+        "Stromgestehungskosten sind die **Vollkosten je erzeugter Kilowattstunde**: alle diskontierten Kosten geteilt "
+        "durch die diskontierte Strommenge. Sind Kosten und Erzeugung jedes Jahr gleich, vereinfacht sich das mit der "
+        "Annuitätenmethode zur „Jahresscheibe“:",
+        "The levelised cost of electricity is the **full cost per kilowatt-hour generated**: all discounted costs divided "
+        "by the discounted electricity output. If costs and output are the same every year, the annuity method "
+        "simplifies this to an “annual slice”:"))
+    f1, f2 = st.columns(2)
+    f1.latex(r"\text{LCOE} = \frac{I_0 + \sum_{t=1}^{n} \frac{C_t}{(1+i)^t}}{\sum_{t=1}^{n} \frac{E_t}{(1+i)^t}}")
+    f2.latex(r"\text{LCOE} = \frac{I_0\cdot\text{ANF} + c_\text{fix}}{\text{VLS}} + \frac{c_\text{Br}}{\eta}"
+             r" + \frac{e_{\text{CO}_2}\, p_{\text{CO}_2}}{\eta}")
 
     g = st.columns(5)
     i_l = g[0].slider(t("Zins (%)", "Interest (%)"), 0.0, 15.0, 7.0, 0.5, key="i_l") / 100
@@ -309,150 +260,301 @@ with tabs[2]:
                               column_config={"Wirkungsgrad": st.column_config.NumberColumn(
                                   format="%.2f", min_value=0.05, max_value=1.0)})
     tech = tech.assign(Farbe=TECHNOLOGIEN["Farbe"].to_numpy())
+    T = tech.set_index("Technologie")
 
-    def teile_von(row, flh=None, co2=None):
-        return lcoe_teile(row["Investition"], row["Fixkosten"], row["Volllaststunden"] if flh is None else flh,
-                          row["Wirkungsgrad"], preise[row["Brennstoff"]], row["Emissionsfaktor"],
-                          p_co2 if co2 is None else co2, i_l, n_l)
+    def teile_von(row, flh=None, co2=None, i=None, inv=None):
+        return lcoe_teile(row["Investition"] if inv is None else inv, row["Fixkosten"],
+                          row["Volllaststunden"] if flh is None else flh, row["Wirkungsgrad"],
+                          preise[row["Brennstoff"]], row["Emissionsfaktor"], p_co2 if co2 is None else co2,
+                          i_l if i is None else i, n_l)
 
     teile = pd.DataFrame([teile_von(r) for _, r in tech.iterrows()], index=tech["Technologie"])
     teile["Summe"] = teile.sum(axis=1)
+    namen = {"Kapital": t("Kapital", "Capital"), "Fix": t("Fixe Betriebskosten", "Fixed O&M"),
+             "Brennstoff": t("Brennstoff", "Fuel"), "CO2": "CO₂"}
 
-    c1, c2 = st.columns(2)
-    with c1:
-        fig = go.Figure()
-        namen = {"Kapital": t("Kapital", "Capital"), "Fix": t("Fixe Betriebskosten", "Fixed O&M"),
-                 "Brennstoff": t("Brennstoff", "Fuel"), "CO2": "CO₂"}
-        for k, f in FARBEN_TEILE.items():
-            fig.add_bar(x=teile.index, y=teile[k], name=namen[k], marker_color=f)
-        fig.add_scatter(x=teile.index, y=teile["Summe"], mode="text", text=[f"{v:.0f}" for v in teile["Summe"]],
-                        textposition="top center", showlegend=False)
-        fig.add_scatter(x=list(teile.index), y=[90] * len(teile), mode="lines",
-                        line=dict(color="#2e8b57", dash="dot", width=2),
-                        name=t("Börsenpreis ca. 90 €/MWh", "wholesale price approx. 90 €/MWh"))
-        layout(fig, 430, barmode="stack", yaxis_title="€/MWh",
-               title=t("LCOE bei typischen Volllaststunden", "LCOE at typical full-load hours"))
-        st.plotly_chart(fig, width="stretch")
-    with c2:
-        flh_ax = np.linspace(300, 8760, 300)
-        fig = go.Figure()
-        for _, r in tech.iterrows():
-            y = [sum(teile_von(r, h).values()) for h in flh_ax]
-            fig.add_scatter(x=flh_ax, y=y, name=r["Technologie"], line=dict(color=r["Farbe"], width=2.5))
-            fig.add_scatter(x=[r["Volllaststunden"]], y=[teile.loc[r["Technologie"], "Summe"]], mode="markers",
-                            marker=dict(color=r["Farbe"], size=9, line=dict(color="white", width=1)),
-                            showlegend=False)
-        layout(fig, 430, yaxis=dict(range=[0, 300], title="€/MWh"),
-               xaxis_title=t("Volllaststunden (h/a)", "Full-load hours (h/a)"),
-               title=t("Je mehr eine Anlage läuft, desto günstiger", "The more a plant runs, the cheaper"))
-        st.plotly_chart(fig, width="stretch")
-    st.caption(t("Punkte = angenommene Volllaststunden. Bereiche in Deutschland: PV 800–1300 h, Wind an Land "
-                 "1700–3200 h, Wind auf See 2500–4500 h. Börsenpreis als grobe Orientierung.",
-                 "Dots = assumed full-load hours. Ranges in Germany: PV 800–1300 h, onshore wind 1700–3200 h, "
-                 "offshore wind 2500–4500 h. Wholesale price as rough orientation."))
+    sub = st.tabs([t("📊 Vergleich", "📊 Comparison"), t("🔢 Schritt für Schritt", "🔢 Step by step"),
+                   t("📈 Jährliche Vollkosten", "📈 Annual full costs"), t("🎚️ Sensitivität & CO₂", "🎚️ Sensitivity & CO₂"),
+                   t("🌍 Standort", "🌍 Location"), t("📉 Lernkurve", "📉 Learning curve")])
 
-    st.markdown(t("#### Schritt für Schritt", "#### Step by step"))
-    c1, c2 = st.columns([1, 1.4])
-    with c1:
+    # ---------------------------------------------------------------------------------- Vergleich
+    with sub[0]:
+        c1, c2 = st.columns(2)
+        with c1:
+            fig = go.Figure()
+            for k, f in FARBEN_TEILE.items():
+                fig.add_bar(x=teile.index, y=teile[k], name=namen[k], marker_color=f)
+            fig.add_scatter(x=teile.index, y=teile["Summe"], mode="text", text=[f"{v:.0f}" for v in teile["Summe"]],
+                            textposition="top center", showlegend=False)
+            fig.add_scatter(x=list(teile.index), y=[90] * len(teile), mode="lines",
+                            line=dict(color="#2e8b57", dash="dot", width=2),
+                            name=t("Börsenpreis ca. 90 €/MWh", "wholesale price approx. 90 €/MWh"))
+            layout(fig, 450, barmode="stack", yaxis_title="€/MWh",
+                   title=t("LCOE bei typischen Volllaststunden", "LCOE at typical full-load hours"))
+            st.plotly_chart(fig, width="stretch")
+        with c2:
+            flh_ax = np.linspace(300, 8760, 300)
+            fig = go.Figure()
+            for _, r in tech.iterrows():
+                y = [sum(teile_von(r, h).values()) for h in flh_ax]
+                fig.add_scatter(x=flh_ax, y=y, name=r["Technologie"], line=dict(color=r["Farbe"], width=2.5))
+                fig.add_scatter(x=[r["Volllaststunden"]], y=[teile.loc[r["Technologie"], "Summe"]], mode="markers",
+                                marker=dict(color=r["Farbe"], size=9, line=dict(color="white", width=1)),
+                                showlegend=False)
+            layout(fig, 450, yaxis=dict(range=[0, 300], title="€/MWh"),
+                   xaxis_title=t("Volllaststunden (h/a)", "Full-load hours (h/a)"),
+                   title=t("Je mehr eine Anlage läuft, desto günstiger", "The more a plant runs, the cheaper"))
+            st.plotly_chart(fig, width="stretch")
+        st.caption(t("Punkte = angenommene Volllaststunden. Bereiche in Deutschland: PV 800–1300 h, Wind an Land "
+                     "1700–3200 h, Wind auf See 2500–4500 h.",
+                     "Dots = assumed full-load hours. Ranges in Germany: PV 800–1300 h, onshore wind 1700–3200 h, "
+                     "offshore wind 2500–4500 h."))
+
+    # ---------------------------------------------------------------------------- Schritt für Schritt
+    with sub[1]:
         wahl = st.selectbox(t("Technologie", "Technology"), list(tech["Technologie"]), index=1, key="lcoe_wahl")
-        r = tech.set_index("Technologie").loc[wahl]
+        r = T.loc[wahl]
         tw = teile.loc[wahl]
         a_l = anf(i_l, n_l)
+        c1, c2 = st.columns([1, 1.5])
+        with c1:
+            st.markdown(t("**Jahresscheibe (Annuitätenmethode)**", "**Annual slice (annuity method)**"))
+            st.markdown(t(
+                f"1. ANF({i_l * 100:.1f} %, {n_l} a) = **{a_l:.4f}**\n"
+                f"2. Kapitalkosten: {r['Investition']:.0f} €/kW × {a_l:.4f} = **{r['Investition'] * a_l:.1f} €/kW/a**\n"
+                f"3. + Fixkosten {r['Fixkosten']:.0f} €/kW/a → {r['Investition'] * a_l + r['Fixkosten']:.1f} €/kW/a\n"
+                f"4. ÷ {r['Volllaststunden']:.0f} h × 1000 → **{tw['Kapital'] + tw['Fix']:.1f} €/MWh**\n"
+                f"5. + Brennstoff {preise[r['Brennstoff']]:.1f} / {r['Wirkungsgrad']:.2f} = **{tw['Brennstoff']:.1f} €/MWh**\n"
+                f"6. + CO₂ {r['Emissionsfaktor']:.2f} × {p_co2} / {r['Wirkungsgrad']:.2f} = **{tw['CO2']:.1f} €/MWh**\n\n"
+                f"**LCOE = {tw['Summe']:.1f} €/MWh = {tw['Summe'] / 10:.2f} ct/kWh**",
+                f"1. ANF({i_l * 100:.1f} %, {n_l} a) = **{a_l:.4f}**\n"
+                f"2. Capital cost: {r['Investition']:.0f} €/kW × {a_l:.4f} = **{r['Investition'] * a_l:.1f} €/kW/a**\n"
+                f"3. + fixed cost {r['Fixkosten']:.0f} €/kW/a → {r['Investition'] * a_l + r['Fixkosten']:.1f} €/kW/a\n"
+                f"4. ÷ {r['Volllaststunden']:.0f} h × 1000 → **{tw['Kapital'] + tw['Fix']:.1f} €/MWh**\n"
+                f"5. + fuel {preise[r['Brennstoff']]:.1f} / {r['Wirkungsgrad']:.2f} = **{tw['Brennstoff']:.1f} €/MWh**\n"
+                f"6. + CO₂ {r['Emissionsfaktor']:.2f} × {p_co2} / {r['Wirkungsgrad']:.2f} = **{tw['CO2']:.1f} €/MWh**\n\n"
+                f"**LCOE = {tw['Summe']:.1f} €/MWh = {tw['Summe'] / 10:.2f} ct/kWh**"))
+        with c2:
+            st.markdown(t("**Allgemeine Formel: Jahr für Jahr diskontiert (je kW)**",
+                          "**General formula: discounted year by year (per kW)**"))
+            jahre_l = np.arange(0, n_l + 1)
+            e = np.r_[0.0, np.full(n_l, r["Volllaststunden"] / 1000)]                   # MWh/kW
+            var = (preise[r["Brennstoff"]] + r["Emissionsfaktor"] * p_co2) / r["Wirkungsgrad"]
+            kosten = np.r_[r["Investition"], np.full(n_l, r["Fixkosten"]) + e[1:] * var]
+            dfak = 1 / (1 + i_l) ** jahre_l
+            tab = pd.DataFrame({t("Jahr", "Year"): jahre_l, t("Kosten (€)", "Cost (€)"): kosten,
+                                t("Strom (MWh)", "Power (MWh)"): e, t("Abzinsung", "Discount"): dfak,
+                                t("Kosten diskontiert", "Cost discounted"): kosten * dfak,
+                                t("Strom diskontiert", "Power discounted"): e * dfak})
+            st.dataframe(tab.style.format({t("Kosten (€)", "Cost (€)"): "{:,.1f}", t("Strom (MWh)", "Power (MWh)"): "{:.2f}",
+                                           t("Abzinsung", "Discount"): "{:.4f}",
+                                           t("Kosten diskontiert", "Cost discounted"): "{:,.1f}",
+                                           t("Strom diskontiert", "Power discounted"): "{:.3f}"}),
+                         hide_index=True, width="stretch", height=260)
+            sk, se = (kosten * dfak).sum(), (e * dfak).sum()
+            st.markdown(t(f"Σ diskontierte Kosten **{eur(sk, 1)} €** ÷ Σ diskontierte Strommenge **{se:.2f} MWh** "
+                          f"= **{sk / se:.1f} €/MWh** – dasselbe Ergebnis wie links.",
+                          f"Σ discounted cost **€{eur(sk, 1)}** ÷ Σ discounted output **{se:.2f} MWh** "
+                          f"= **{sk / se:.1f} €/MWh** – the same result as on the left."))
+        st.caption(t("Warum wird auch der Strom diskontiert? Die Gleichung muss in Geld aufgehen: Ein Strompreis von LCOE "
+                     "in jedem Jahr soll genau alle Kosten inklusive Verzinsung decken (Kapitalwert = 0).",
+                     "Why is electricity discounted as well? The equation must balance in money: a power price equal to the "
+                     "LCOE every year should exactly cover all costs including interest (NPV = 0)."))
+
+    # ---------------------------------------------------------------------------- Jährliche Vollkosten
+    with sub[2]:
         st.markdown(t(
-            f"1. Annuitätenfaktor: ANF({i_l * 100:.1f} %, {n_l} a) = **{a_l:.4f}**\n"
-            f"2. Kapitalkosten/Jahr: {r['Investition']:.0f} €/kW × {a_l:.4f} = **{r['Investition'] * a_l:.1f} €/kW/a**\n"
-            f"3. + Fixkosten {r['Fixkosten']:.0f} €/kW/a → {r['Investition'] * a_l + r['Fixkosten']:.1f} €/kW/a\n"
-            f"4. ÷ {r['Volllaststunden']:.0f} h × 1000 → **{tw['Kapital'] + tw['Fix']:.1f} €/MWh**\n"
-            f"5. + Brennstoff {preise[r['Brennstoff']]:.1f} / {r['Wirkungsgrad']:.2f} = **{tw['Brennstoff']:.1f} €/MWh**\n"
-            f"6. + CO₂ {r['Emissionsfaktor']:.2f} × {p_co2} / {r['Wirkungsgrad']:.2f} = **{tw['CO2']:.1f} €/MWh**\n\n"
-            f"**LCOE = {tw['Summe']:.1f} €/MWh = {tw['Summe'] / 10:.2f} ct/kWh**",
-            f"1. Annuity factor: ANF({i_l * 100:.1f} %, {n_l} a) = **{a_l:.4f}**\n"
-            f"2. Capital cost/year: {r['Investition']:.0f} €/kW × {a_l:.4f} = **{r['Investition'] * a_l:.1f} €/kW/a**\n"
-            f"3. + fixed cost {r['Fixkosten']:.0f} €/kW/a → {r['Investition'] * a_l + r['Fixkosten']:.1f} €/kW/a\n"
-            f"4. ÷ {r['Volllaststunden']:.0f} h × 1000 → **{tw['Kapital'] + tw['Fix']:.1f} €/MWh**\n"
-            f"5. + fuel {preise[r['Brennstoff']]:.1f} / {r['Wirkungsgrad']:.2f} = **{tw['Brennstoff']:.1f} €/MWh**\n"
-            f"6. + CO₂ {r['Emissionsfaktor']:.2f} × {p_co2} / {r['Wirkungsgrad']:.2f} = **{tw['CO2']:.1f} €/MWh**\n\n"
-            f"**LCOE = {tw['Summe']:.1f} €/MWh = {tw['Summe'] / 10:.2f} ct/kWh**"))
-        ld = lcoe_diskontiert(r["Investition"], r["Fixkosten"], r["Volllaststunden"], r["Wirkungsgrad"],
-                              preise[r["Brennstoff"]], r["Emissionsfaktor"], p_co2, i_l, n_l)
-        st.caption(t(f"Kontrolle mit der allgemeinen Formel (diskontierte Kosten ÷ diskontierte Strommenge): "
-                     f"{ld:.1f} €/MWh – identisch, weil Kosten und Erzeugung jedes Jahr gleich sind.",
-                     f"Check with the general formula (discounted costs ÷ discounted output): {ld:.1f} €/MWh – "
-                     f"identical because costs and output are the same every year."))
-    with c2:
-        basis = tw["Summe"]
-        grund = dict(inv=r["Investition"], fix=r["Fixkosten"], flh=r["Volllaststunden"], eta=r["Wirkungsgrad"],
-                     p_br=preise[r["Brennstoff"]], ef=r["Emissionsfaktor"], p_co2=p_co2, i=i_l, n=n_l)
-        param = {t("Investition", "Investment"): "inv", t("Zinssatz", "Interest rate"): "i",
-                 t("Lebensdauer", "Lifetime"): "n", t("Volllaststunden", "Full-load hours"): "flh",
-                 t("Brennstoffpreis", "Fuel price"): "p_br", t("CO₂-Preis", "CO₂ price"): "p_co2"}
-
-        def lcoe_mit(key, faktor):
-            kw = dict(grund)
-            kw[key] = kw[key] * faktor
-            kw["n"] = max(1, int(round(kw["n"])))
-            return sum(lcoe_teile(**kw).values())
-
-        zeilen = sorted(((name, lcoe_mit(k, 0.8) - basis, lcoe_mit(k, 1.2) - basis) for name, k in param.items()),
-                        key=lambda z: max(abs(z[1]), abs(z[2])))
+            "Welches regelbare Kraftwerk ist am günstigsten? Das hängt davon ab, **wie viele Stunden es laufen soll**. "
+            "Die jährlichen Vollkosten je kW steigen mit den Betriebsstunden: Achsenabschnitt = fixe Kosten "
+            "(Kapital + Fixkosten), Steigung = variable Kosten (Brennstoff + CO₂).",
+            "Which dispatchable plant is cheapest? It depends on **how many hours it is supposed to run**. "
+            "The annual full cost per kW rises with operating hours: intercept = fixed costs (capital + fixed O&M), "
+            "slope = variable costs (fuel + CO₂)."))
+        regelbar = tech[tech["Brennstoff"] != "–"]
+        h = np.linspace(0, 8760, 877)
+        kurven = {}
         fig = go.Figure()
-        fig.add_bar(y=[z[0] for z in zeilen], x=[z[1] for z in zeilen], orientation="h", name="−20 %",
-                    marker_color="#5dade2")
-        fig.add_bar(y=[z[0] for z in zeilen], x=[z[2] for z in zeilen], orientation="h", name="+20 %",
-                    marker_color="#e74c3c")
-        layout(fig, 380, barmode="overlay",
-               xaxis_title=t(f"Änderung der LCOE ggü. {basis:.1f} €/MWh", f"Change of LCOE vs. {basis:.1f} €/MWh"),
-               title=t(f"Sensitivität {wahl}: jeder Parameter ±20 %", f"Sensitivity {wahl}: each parameter ±20 %"))
+        for _, r in regelbar.iterrows():
+            fix_kw = r["Investition"] * anf(i_l, n_l) + r["Fixkosten"]
+            var = (preise[r["Brennstoff"]] + r["Emissionsfaktor"] * p_co2) / r["Wirkungsgrad"]
+            kurven[r["Technologie"]] = fix_kw + var * h / 1000
+            fig.add_scatter(x=h, y=kurven[r["Technologie"]], name=r["Technologie"],
+                            line=dict(color=r["Farbe"], width=2.5))
+        K = pd.DataFrame(kurven, index=h)
+        guenstigst = K.idxmin(axis=1)
+        fig.add_scatter(x=h, y=K.min(axis=1), name=t("günstigste Wahl", "cheapest choice"),
+                        line=dict(color="black", width=6), opacity=0.25)
+        abschnitte, start = [], 0
+        for k in range(1, len(h) + 1):
+            if k == len(h) or guenstigst.iloc[k] != guenstigst.iloc[start]:
+                abschnitte.append((guenstigst.iloc[start], h[start], h[k - 1]))
+                start = k
+        for name, von, bis in abschnitte:
+            fig.add_vrect(x0=von, x1=bis, fillcolor=T.loc[name, "Farbe"], opacity=0.08, line_width=0)
+        layout(fig, 460, xaxis_title=t("Betriebsstunden pro Jahr (h/a)", "Operating hours per year (h/a)"),
+               yaxis_title=t("jährliche Vollkosten (€/kW/a)", "annual full cost (€/kW/a)"),
+               title=t("Vollkostenkurven („Screening Curves“)", "Annual full-cost curves (“screening curves”)"))
         st.plotly_chart(fig, width="stretch")
+        st.markdown(t("**Ergebnis bei den eingestellten Preisen:**", "**Result at the prices set:**"))
+        st.markdown("\n".join(f"- {von:,.0f} – {bis:,.0f} h: **{name}**".replace(",", ".") if de() else
+                              f"- {von:,.0f} – {bis:,.0f} h: **{name}**" for name, von, bis in abschnitte))
+        st.caption(t("Daraus ergibt sich die klassische Einteilung in **Spitzenlast** (wenige Stunden, niedrige Investition), "
+                     "**Mittellast** und **Grundlast** (viele Stunden, niedrige variable Kosten). Erhöhe den CO₂-Preis "
+                     "und beobachte, wie sich die Grenzen verschieben.",
+                     "This yields the classic split into **peak load** (few hours, low investment), **mid load** and "
+                     "**base load** (many hours, low variable cost). Raise the CO₂ price and watch the boundaries move."))
 
-    st.markdown(t("#### Ab welchem CO₂-Preis lohnt sich der Umstieg?", "#### From which CO₂ price does switching pay off?"))
-    c1, c2, c3 = st.columns([1, 1, 2])
-    ee = c1.selectbox(t("Erneuerbare", "Renewable"), list(tech["Technologie"][tech["Brennstoff"] == "–"]),
-                      index=1, key="be_ee")
-    fos = c2.selectbox(t("Fossil", "Fossil"), list(tech["Technologie"][tech["Emissionsfaktor"] > 0]),
-                       index=1, key="be_fos")
-    re_, rf = tech.set_index("Technologie").loc[ee], tech.set_index("Technologie").loc[fos]
-    l_ee = sum(teile_von(re_).values())
-    ohne_co2 = sum(teile_von(rf, co2=0).values())
-    steigung = rf["Emissionsfaktor"] / rf["Wirkungsgrad"]                 # €/MWh je €/t
-    be = (l_ee - ohne_co2) / steigung
-    with c3:
-        if be <= 0:
-            st.success(t(f"**{ee}** ({l_ee:.0f} €/MWh) ist schon **ohne CO₂-Preis** günstiger als {fos} "
-                         f"({ohne_co2:.0f} €/MWh).",
-                         f"**{ee}** ({l_ee:.0f} €/MWh) is already cheaper than {fos} ({ohne_co2:.0f} €/MWh) "
-                         f"**without a CO₂ price**."))
-        else:
-            st.info(t(f"{fos} kostet ohne CO₂ {ohne_co2:.0f} €/MWh und je €/t CO₂ {steigung:.2f} €/MWh mehr. "
-                      f"**{ee}** ({l_ee:.0f} €/MWh) wird ab **{be:.0f} €/t CO₂** günstiger.",
-                      f"{fos} costs {ohne_co2:.0f} €/MWh without CO₂ and {steigung:.2f} €/MWh more per €/t CO₂. "
-                      f"**{ee}** ({l_ee:.0f} €/MWh) becomes cheaper from **{be:.0f} €/t CO₂**."))
+    # ------------------------------------------------------------------------------ Sensitivität & CO2
+    with sub[3]:
+        c1, c2 = st.columns(2)
+        with c1:
+            wahl_s = st.selectbox(t("Technologie", "Technology"), list(tech["Technologie"]), index=1, key="sens_wahl")
+            r = T.loc[wahl_s]
+            basis = teile.loc[wahl_s, "Summe"]
+            grund = dict(inv=r["Investition"], fix=r["Fixkosten"], flh=r["Volllaststunden"], eta=r["Wirkungsgrad"],
+                         p_br=preise[r["Brennstoff"]], ef=r["Emissionsfaktor"], p_co2=p_co2, i=i_l, n=n_l)
+            param = {t("Investition", "Investment"): "inv", t("Zinssatz", "Interest rate"): "i",
+                     t("Lebensdauer", "Lifetime"): "n", t("Volllaststunden", "Full-load hours"): "flh",
+                     t("Brennstoffpreis", "Fuel price"): "p_br", t("CO₂-Preis", "CO₂ price"): "p_co2"}
+
+            def lcoe_mit(key, faktor):
+                kw = dict(grund)
+                kw[key] = kw[key] * faktor
+                kw["n"] = max(1, int(round(kw["n"])))
+                return sum(lcoe_teile(**kw).values())
+
+            zeilen = sorted(((name, lcoe_mit(k, 0.8) - basis, lcoe_mit(k, 1.2) - basis) for name, k in param.items()),
+                            key=lambda z: max(abs(z[1]), abs(z[2])))
+            fig = go.Figure()
+            fig.add_bar(y=[z[0] for z in zeilen], x=[z[1] for z in zeilen], orientation="h", name="−20 %",
+                        marker_color="#5dade2")
+            fig.add_bar(y=[z[0] for z in zeilen], x=[z[2] for z in zeilen], orientation="h", name="+20 %",
+                        marker_color="#e74c3c")
+            layout(fig, 400, barmode="overlay",
+                   xaxis_title=t(f"Änderung der LCOE ggü. {basis:.1f} €/MWh", f"Change of LCOE vs. {basis:.1f} €/MWh"),
+                   title=t(f"Sensitivität {wahl_s}: jeder Parameter ±20 %", f"Sensitivity {wahl_s}: each parameter ±20 %"))
+            st.plotly_chart(fig, width="stretch")
+        with c2:
+            co2_ax = np.arange(0, 301, 5)
+            fig = go.Figure()
+            for _, r in tech.iterrows():
+                fig.add_scatter(x=co2_ax, y=[sum(teile_von(r, co2=c).values()) for c in co2_ax], name=r["Technologie"],
+                                line=dict(color=r["Farbe"], width=2.5, dash="dot" if r["Emissionsfaktor"] == 0 else "solid"))
+            fig.add_vline(x=p_co2, line_dash="dash", line_color="grey")
+            layout(fig, 465, yaxis=dict(range=[0, 300], title="€/MWh"), xaxis_title=t("CO₂-Preis (€/t)", "CO₂ price (€/t)"),
+                   title=t("LCOE in Abhängigkeit vom CO₂-Preis", "LCOE as a function of the CO₂ price"))
+            st.plotly_chart(fig, width="stretch")
+        c1, c2, c3 = st.columns([1, 1, 2])
+        ee = c1.selectbox(t("Erneuerbare", "Renewable"), list(tech["Technologie"][tech["Brennstoff"] == "–"]),
+                          index=1, key="be_ee")
+        fos = c2.selectbox(t("Fossil", "Fossil"), list(tech["Technologie"][tech["Emissionsfaktor"] > 0]),
+                           index=1, key="be_fos")
+        l_ee = sum(teile_von(T.loc[ee]).values())
+        ohne_co2 = sum(teile_von(T.loc[fos], co2=0).values())
+        steigung = T.loc[fos, "Emissionsfaktor"] / T.loc[fos, "Wirkungsgrad"]
+        be = (l_ee - ohne_co2) / steigung
+        with c3:
+            if be <= 0:
+                st.success(t(f"**{ee}** ({l_ee:.0f} €/MWh) ist schon **ohne CO₂-Preis** günstiger als {fos} "
+                             f"({ohne_co2:.0f} €/MWh).",
+                             f"**{ee}** ({l_ee:.0f} €/MWh) is already cheaper than {fos} ({ohne_co2:.0f} €/MWh) "
+                             f"**without a CO₂ price**."))
+            else:
+                st.info(t(f"{fos} kostet ohne CO₂ {ohne_co2:.0f} €/MWh und je €/t CO₂ {steigung:.2f} €/MWh mehr. "
+                          f"**{ee}** ({l_ee:.0f} €/MWh) wird ab **{be:.0f} €/t CO₂** günstiger.",
+                          f"{fos} costs {ohne_co2:.0f} €/MWh without CO₂ and {steigung:.2f} €/MWh more per €/t CO₂. "
+                          f"**{ee}** ({l_ee:.0f} €/MWh) becomes cheaper from **{be:.0f} €/t CO₂**."))
+
+    # -------------------------------------------------------------------------------------- Standort
+    with sub[4]:
+        st.markdown(t("Dieselbe PV-Anlage an verschiedenen Orten: Die Kosten sind gleich, nur die Volllaststunden ändern sich.",
+                      "The same PV plant at different locations: costs are equal, only the full-load hours change."))
+        r = T.loc["Solar PV"]
+        orte = pd.DataFrame({"Ort": [t("Hamburg", "Hamburg"), t("Ingolstadt", "Ingolstadt"), t("Südspanien", "Southern Spain"),
+                                     t("Marokko", "Morocco"), t("Atacama (Chile)", "Atacama (Chile)")],
+                             "VLS": [850, 1050, 1600, 1750, 2400]})
+        orte["LCOE"] = [sum(teile_von(r, flh=v).values()) for v in orte["VLS"]]
+        fig = go.Figure(go.Bar(x=orte["Ort"], y=orte["LCOE"], marker_color="#f2b705",
+                               text=[f"{v:.0f} €/MWh<br>({h} h)" for v, h in zip(orte["LCOE"], orte["VLS"])],
+                               textposition="outside", cliponaxis=False))
+        layout(fig, 400, yaxis_title="€/MWh", yaxis_range=[0, orte["LCOE"].max() * 1.3],
+               title=t(f"PV-LCOE nach Standort (Investition {r['Investition']:.0f} €/kW, Zins {i_l * 100:.1f} %)",
+                       f"PV LCOE by location (investment {r['Investition']:.0f} €/kW, interest {i_l * 100:.1f} %)"))
+        st.plotly_chart(fig, width="stretch")
+        st.caption(t("Volllaststunden gerundete Richtwerte für fest aufgeständerte Anlagen. Achtung: In sonnenreichen Ländern "
+                     "sind die Kapitalkosten (Zins) oft höher – stelle den Zins oben um und vergleiche.",
+                     "Full-load hours are rounded guide values for fixed-tilt plants. Note: in sunny countries the cost of "
+                     "capital (interest) is often higher – change the interest rate above and compare."))
+
+    # ------------------------------------------------------------------------------------- Lernkurve
+    with sub[5]:
+        st.markdown(t(
+            "Mit jeder **Verdopplung der weltweit installierten Leistung** sinken die Kosten um einen festen Prozentsatz, "
+            "die **Lernrate**. Für PV-Module liegt sie historisch bei etwa 20–25 %, für Windenergie niedriger.",
+            "With every **doubling of cumulative installed capacity worldwide** costs fall by a fixed percentage, the "
+            "**learning rate**. For PV modules it has historically been about 20–25 %, lower for wind power."))
+        st.latex(r"c(x) = c_0 \left(\frac{x}{x_0}\right)^{-b}, \qquad \text{LR} = 1 - 2^{-b}")
+        c1, c2 = st.columns([1, 2])
+        with c1:
+            lk_tech = st.selectbox(t("Technologie", "Technology"), ["Solar PV", "Wind Onshore", "Wind Offshore"], key="lk_tech")
+            lr = st.slider(t("Lernrate (%)", "Learning rate (%)"), 0, 40, 20 if lk_tech == "Solar PV" else 10,
+                           key=f"lk_lr_{lk_tech}") / 100
+            x0 = st.number_input(t("weltweit installiert heute (GW)", "installed worldwide today (GW)"), 10, 100_000,
+                                 2000 if lk_tech == "Solar PV" else (1000 if lk_tech == "Wind Onshore" else 80),
+                                 key=f"lk_x0_{lk_tech}")
+            x1 = st.number_input(t("Ziel (GW)", "target (GW)"), 10, 200_000,
+                                 8000 if lk_tech == "Solar PV" else (3000 if lk_tech == "Wind Onshore" else 500),
+                                 key=f"lk_x1_{lk_tech}")
+            anteil = st.slider(t("Anteil der Kosten, der „lernt“ (%)", "share of cost that “learns” (%)"), 0, 100, 70,
+                               key="lk_anteil") / 100
+        b = -np.log2(1 - lr) if lr < 1 else 0
+        r = T.loc[lk_tech]
+        x = np.geomspace(x0 / 4, max(x1, x0) * 1.5, 200)
+        inv_x = r["Investition"] * ((1 - anteil) + anteil * (x / x0) ** (-b))
+        inv_1 = r["Investition"] * ((1 - anteil) + anteil * (x1 / x0) ** (-b))
+        l0, l1 = sum(teile_von(r).values()), sum(teile_von(r, inv=inv_1).values())
+        with c2:
+            fig = go.Figure()
+            fig.add_scatter(x=x, y=inv_x, name=t("Investition (€/kW)", "investment (€/kW)"), line=dict(color=r["Farbe"], width=3))
+            fig.add_scatter(x=[x0, x1], y=[r["Investition"], inv_1], mode="markers+text",
+                            text=[t("heute", "today"), t("Ziel", "target")], textposition="top right",
+                            marker=dict(size=11, color="black"), showlegend=False)
+            layout(fig, 380, xaxis=dict(type="log", title=t("kumulierte Leistung weltweit (GW, log.)", "cumulative capacity worldwide (GW, log)")),
+                   yaxis_title="€/kW", title=t("Lernkurve", "Learning curve"))
+            st.plotly_chart(fig, width="stretch")
+        verdopplungen = np.log2(x1 / x0)
+        m = st.columns(3)
+        m[0].metric(t("Verdopplungen", "Doublings"), f"{verdopplungen:.1f}")
+        m[1].metric(t("Investition", "Investment"), f"{inv_1:.0f} €/kW", f"{(inv_1 / r['Investition'] - 1) * 100:.0f} %",
+                    delta_color="inverse")
+        m[2].metric("LCOE", f"{l1:.1f} €/MWh", f"{l1 - l0:.1f} €/MWh", delta_color="inverse")
+        st.caption(t("Nicht alle Kosten lernen gleich schnell: Module und Turbinen werden deutlich billiger, Fläche, Montage "
+                     "und Netzanschluss kaum. Deshalb lässt sich der lernende Anteil einstellen.",
+                     "Not all costs learn equally fast: modules and turbines get much cheaper, land, installation and grid "
+                     "connection hardly. That's why the learning share can be set."))
 
     with st.expander(t("📚 Was LCOE zeigen – und was nicht", "📚 What LCOE show – and what they don't")):
         st.markdown(t(
             "- **Vergleichbarkeit:** LCOE machen Technologien und Standorte mit ganz unterschiedlicher Kostenstruktur "
             "vergleichbar (kapitalintensiv vs. brennstoffintensiv).\n"
-            "- **Volllaststunden sind entscheidend:** PV in Marokko (≈ 1750 h) erzeugt mit derselben Anlage fast doppelt "
-            "so viel Strom wie in Deutschland (≈ 950 h) – die Kosten je kWh halbieren sich fast.\n"
-            "- **Sensible Annahmen:** Zins, Lebensdauer und Investition (Skaleneffekte!) bestimmen das Ergebnis.\n"
+            "- **Sensible Annahmen:** Zins, Lebensdauer, Volllaststunden und Investition (Skaleneffekte!) bestimmen das Ergebnis.\n"
             "- **Grenzen:** LCOE sagen nichts darüber, *wann* der Strom erzeugt wird. Eine Gasturbine mit 500 h ist teuer, "
             "liefert aber genau dann, wenn Strom knapp ist. Wind- und PV-Strom ist am Markt oft weniger wert "
-            "(siehe Abschnitt **Strommärkte → Marktwert**). Am Ende zählen die **Systemkosten** inkl. Netze und Speicher.\n"
+            "(siehe **Strommärkte → Marktwert**). Am Ende zählen die **Systemkosten** inkl. Netze und Speicher.\n"
             "- **Vergleichsmaßstäbe:** Börsenpreis (Markteintritt), Haushaltsstrompreis (Netzparität), Systemkosten "
             "(volkswirtschaftliche Perspektive).",
             "- **Comparability:** LCOE make technologies and locations with very different cost structures comparable "
             "(capital-intensive vs. fuel-intensive).\n"
-            "- **Full-load hours are decisive:** PV in Morocco (≈ 1750 h) produces almost twice as much electricity "
-            "with the same plant as in Germany (≈ 950 h) – the cost per kWh almost halves.\n"
-            "- **Sensitive assumptions:** interest rate, lifetime and investment (economies of scale!) drive the result.\n"
+            "- **Sensitive assumptions:** interest rate, lifetime, full-load hours and investment (economies of scale!) drive the result.\n"
             "- **Limits:** LCOE say nothing about *when* electricity is produced. A gas turbine with 500 h is expensive "
             "but delivers exactly when power is scarce. Wind and PV power is often worth less on the market "
             "(see **Electricity markets → market value**). What counts in the end are **system costs** incl. grids and storage.\n"
             "- **Benchmarks:** wholesale price (market entry), household price (grid parity), system costs "
             "(economic perspective)."))
 
+
 # ==============================================================================================
-# 4  Übungen & Quiz
+# 4  Übungen
 # ==============================================================================================
 with tabs[3]:
     st.subheader(t("Übungen aus der Vorlesung – mit Lösungsweg", "Exercises from the lecture – with solutions"))
@@ -550,38 +652,11 @@ with tabs[3]:
         "3. Which dispatchable plants are the economically best choice at few (< 1000 h) and at many (> 5000 h) full-load hours?\n"
         "4. What is the effect of higher or lower interest rates – on which technologies in particular?"))
 
-    st.divider()
-    st.subheader(t("Quiz: Selbstkontrolle", "Quiz: self-check"))
-    QUIZ = [
-        (t("Ein Projekt hat einen Kapitalwert von 0 €. Was bedeutet das?", "A project has an NPV of €0. What does that mean?"),
-         [t("Es macht Verlust.", "It makes a loss."),
-          t("Es verzinst das Kapital genau mit dem Kalkulationszins.", "It earns exactly the discount rate on the capital."),
-          t("Es bringt keinerlei Einnahmen.", "It generates no revenue at all.")], 1,
-         t("Richtig – K₀ = 0 heißt: Der interne Zinsfuß entspricht dem Kalkulationszins.",
-           "Correct – NPV = 0 means the internal rate of return equals the discount rate.")),
-        (t("Der Zins steigt von 3 % auf 8 %. Wessen LCOE steigen relativ am stärksten?",
-           "The interest rate rises from 3 % to 8 %. Whose LCOE rise most in relative terms?"),
-         [t("Gasturbine", "Gas turbine"), t("Wind auf See", "Offshore wind"), t("GuD-Kraftwerk", "CCGT plant")], 1,
-         t("Richtig – kapitalintensive Technologien ohne Brennstoffkosten reagieren am stärksten auf den Zins.",
-           "Correct – capital-intensive technologies without fuel costs react most strongly to interest rates.")),
-        (t("Eine PV-Anlage erreicht am neuen Standort doppelt so viele Volllaststunden. Die LCOE …",
-           "A PV plant achieves twice the full-load hours at a new site. The LCOE …"),
-         [t("halbieren sich (bei gleichen Kosten).", "halve (at equal costs)."), t("bleiben gleich.", "stay the same."),
-          t("verdoppeln sich.", "double.")], 0,
-         t("Richtig – ohne Brennstoffkosten sind die LCOE umgekehrt proportional zu den Volllaststunden.",
-           "Correct – without fuel costs the LCOE are inversely proportional to full-load hours.")),
-        (t("Warum ist der CO₂-Kostenanteil bei Braunkohle höher als bei GuD?",
-           "Why is the CO₂ cost share higher for lignite than for CCGT?"),
-         [t("Höherer Emissionsfaktor und niedrigerer Wirkungsgrad", "Higher emission factor and lower efficiency"),
-          t("Höhere Investitionskosten", "Higher investment cost"), t("Mehr Volllaststunden", "More full-load hours")], 0,
-         t("Richtig – CO₂-Kosten je MWh_el = Emissionsfaktor × CO₂-Preis / Wirkungsgrad.",
-           "Correct – CO₂ cost per MWh_el = emission factor × CO₂ price / efficiency.")),
-    ]
-    for k, (frage, optionen, richtig, erkl) in enumerate(QUIZ):
-        antwort = st.radio(f"**{k + 1}. {frage}**", optionen, index=None, key=f"quiz_w{k}")
-        if antwort is not None:
-            if optionen.index(antwort) == richtig:
-                st.success(erkl)
-            else:
-                st.error(t("Noch nicht – überlege nochmal oder probiere es im Rechner aus.",
-                           "Not yet – think again or try it out in the calculator."))
+# ==============================================================================================
+# 5  Quiz
+# ==============================================================================================
+with tabs[4]:
+    st.markdown(t("Teste dich selbst – oder mach mit der ganzen Gruppe das **Live-Quiz**.",
+                  "Test yourself – or take the **live quiz** with the whole group."))
+    st.page_link("seiten/quiz.py", label=t("Zum Live-Quiz und allen Fragen", "To the live quiz and all questions"), icon="🎯")
+    selbsttest(["wirtschaftlichkeit"], key="w_quiz")

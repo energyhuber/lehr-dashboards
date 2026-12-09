@@ -9,6 +9,7 @@ from plotly.subplots import make_subplots
 import streamlit as st
 
 from kurs import de, t
+from quiz import selbsttest
 from oeko import PARK, PREISE_MARKT, dispatch, marktwert, merit_order, profile_laden
 
 
@@ -583,37 +584,5 @@ with tabs[5]:
 
     st.divider()
     st.subheader(t("Quiz: Selbstkontrolle", "Quiz: self-check"))
-    QUIZ = [
-        (t("Wer bestimmt am Day-Ahead-Markt den Preis?", "Who sets the price on the day-ahead market?"),
-         [t("Das günstigste Kraftwerk", "The cheapest plant"), t("Das letzte noch benötigte Kraftwerk (Grenzkraftwerk)",
-          "The last plant still needed (marginal plant)"), t("Der Durchschnitt aller Gebote", "The average of all bids")], 1,
-         t("Richtig – Pay-as-cleared: alle erhalten den Preis des Grenzkraftwerks.",
-           "Correct – pay-as-cleared: everyone receives the price of the marginal plant.")),
-        (t("Der CO₂-Preis steigt stark. Was passiert in der Merit Order?", "The CO₂ price rises sharply. What happens in the merit order?"),
-         [t("Kohle rückt hinter Gas (Fuel Switch), der Preis steigt", "Coal moves behind gas (fuel switch), the price rises"),
-          t("Nichts, CO₂ ist kein Teil der Grenzkosten", "Nothing, CO₂ is not part of marginal cost"),
-          t("Wind und PV werden teurer", "Wind and PV become more expensive")], 0,
-         t("Richtig – Kohle emittiert je MWh etwa doppelt so viel wie GuD und wird dadurch teurer.",
-           "Correct – coal emits about twice as much per MWh as CCGT and therefore becomes more expensive.")),
-        (t("Warum ist der Marktwert von PV meist niedriger als der Durchschnittspreis?",
-           "Why is the market value of PV usually lower than the average price?"),
-         [t("PV-Strom hat schlechtere Qualität", "PV power has lower quality"),
-          t("PV speist gleichzeitig ein und senkt genau dann den Preis", "PV feeds in simultaneously and lowers the price exactly then"),
-          t("PV hat hohe Brennstoffkosten", "PV has high fuel costs")], 1,
-         t("Richtig – der Merit-Order-Effekt trifft PV-Stunden am stärksten (Kannibalisierung).",
-           "Correct – the merit-order effect hits PV hours hardest (cannibalisation).")),
-        (t("Ein Gaskraftwerk hat Grenzkosten von 110 €/MWh, der Preis liegt bei 90 €/MWh. Was tut der Betreiber?",
-           "A gas plant has marginal cost of 110 €/MWh, the price is 90 €/MWh. What does the operator do?"),
-         [t("Er produziert trotzdem, um Fixkosten zu decken", "Produces anyway to cover fixed costs"),
-          t("Er produziert nicht – jede MWh brächte 20 € Verlust", "Does not produce – every MWh would lose €20"),
-          t("Er bietet zu 90 €/MWh", "Bids at 90 €/MWh")], 1,
-         t("Richtig – der Deckungsbeitrag wäre negativ; Fixkosten fallen ohnehin an.",
-           "Correct – the contribution margin would be negative; fixed costs are incurred anyway.")),
-    ]
-    for k, (frage, optionen, richtig, erkl) in enumerate(QUIZ):
-        antwort = st.radio(f"**{k + 1}. {frage}**", optionen, index=None, key=f"quiz_s{k}")
-        if antwort is not None:
-            if optionen.index(antwort) == richtig:
-                st.success(erkl)
-            else:
-                st.error(t("Noch nicht – probiere es in der Merit Order aus.", "Not yet – try it in the merit order."))
+    st.page_link("seiten/quiz.py", label=t("Zum Live-Quiz und allen Fragen", "To the live quiz and all questions"), icon="🎯")
+    selbsttest(["strommaerkte"], key="s_quiz")
