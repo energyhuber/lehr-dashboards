@@ -75,14 +75,20 @@ with tab0:
     st.markdown(t(
         "Sonnenlicht besteht aus **Photonen**. Treffen sie auf die Solarzelle, lösen sie **Elektronen** aus, die als "
         "Gleichstrom (DC) durchs Kabel fließen. Der **Wechselrichter** macht daraus Wechselstrom (AC) für Haus und Netz. "
-        "Schalte zwischen Sonne, Wolken und Nacht um – die Lupe zeigt, was in der Zelle passiert.",
+        "Schalte zwischen Sonne, Wolken und Nacht um und beobachte die Batterie. Ein Klick aufs Modul führt zum pn-Übergang.",
         "Sunlight consists of **photons**. When they hit the solar cell they release **electrons** that flow through the "
         "cable as direct current (DC). The **inverter** turns this into alternating current (AC) for the house and grid. "
-        "Switch between sun, clouds and night – the magnifier shows what happens inside the cell."))
-    animation("anim_intro.js", dict(eta=0.20, L=dict(
+        "Switch between sun, clouds and night and watch the battery. Clicking the module takes you to the p-n junction."))
+    animation("anim_intro.js", dict(eta=0.20, pn_tab=t("pn-Übergang", "p-n junction"), L=dict(
+        klick=t("👆 klicken: Was passiert in der Zelle?", "👆 click: what happens in the cell?"),
+        batterie=t("Batterie", "Battery"), licht=t("Licht", "Light"), tv="TV", wasch=t("Waschmaschine", "Washer"),
+        eauto=t("Wallbox + E-Auto", "Wallbox + EV"), laden=t("Überschuss lädt die Batterie", "Surplus charges the battery"),
+        einsp=t("Batterie voll – Überschuss ins Netz", "Battery full – surplus to the grid"),
+        entladen=t("Batterie deckt den Rest", "Battery covers the rest"), bezug=t("Batterie leer – Bezug aus dem Netz", "Battery empty – drawing from the grid"),
+        deckt=t("PV deckt den Verbrauch", "PV covers the load"),
         sonne=t("☀️ Sonne", "☀️ Sun"), wolken=t("⛅ Wolken", "⛅ Clouds"), nacht=t("🌙 Nacht", "🌙 Night"),
         modul=t("PV-Modul", "PV module"), wr=t("Wechselrichter", "Inverter"), netz=t("Netz", "Grid"), haus=t("Haus", "House"),
-        photonen=t("Photonen", "Photons"), lupe=t("Lupe: Solarzelle", "Magnifier: solar cell"),
+        photonen=t("Photonen", "Photons"), 
         einstr=t("Einstrahlung", "Irradiance"), strom=t("Strom", "Power"))), 460, leiste=True)
     c1, c2, c3 = st.columns(3)
     c1.metric(t("Solarkonstante (außerhalb der Atmosphäre)", "Solar constant (outside the atmosphere)"), "1.361 W/m²" if DE else "1,361 W/m²")
