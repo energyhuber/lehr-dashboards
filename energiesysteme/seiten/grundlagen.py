@@ -1,9 +1,13 @@
 """Abschnitt Grundlagen: Energie und Klima, Begriffe, Umwandlung, Energiesystem heute (Kap. 1–2)."""
 
+import json
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
+import streamlit.components.v1 as components
 
 from kurs import de, t
 from oeko import profile_laden
@@ -19,6 +23,27 @@ def layout(fig, hoehe=400, **kw):
 def zahl(x, nk=0):
     s = f"{x:,.{nk}f}"
     return s.replace(",", "X").replace(".", ",").replace("X", ".") if de() else s
+
+
+ANIM_CSS = """<style>
+ html,body{margin:0;font-family:sans-serif;overflow:hidden}
+ #bar{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px 0;align-items:center;font-size:13px}
+ #bar button{border:1px solid #ced4da;background:#fff;border-radius:6px;padding:5px 10px;cursor:pointer;font-size:13px}
+ #bar button:hover{background:#f1f3f5}
+ #bar button.on{background:#ffd43b;border-color:#f59f00;font-weight:bold}
+ canvas{width:100%;display:block;border-radius:10px;border:1px solid #e9ecef;height:400px}
+</style>"""
+
+
+def animation(cfg: dict) -> None:
+    js = (Path(__file__).parent.parent / "anim" / "groessen.js").read_text(encoding="utf-8")
+    components.html(ANIM_CSS + '<div id="bar"></div><canvas id="cv"></canvas>'
+                    + "<script>const C = " + json.dumps(cfg) + ";\n" + js + "</script>", height=400 + 90)
+
+
+def einh(w):
+    return next(f"{zahl(w / f, 1 if w / f < 10 else 0)} {e}" for f, e in
+                [(1e9, "GW"), (1e6, "MW"), (1e3, "kW"), (1, "W")] if w >= f)
 
 
 @st.cache_data
@@ -74,10 +99,6 @@ with tabs[0]:
                     t("alle Kraftwerke in DE (2021)", "all power plants in DE (2021)")],
             "W": [1.5, 140, 2e3, 8e6, 1e9, 18.2e9, 223.3e9]})
 
-        def einh(w):
-            return next(f"{zahl(w / f, 1 if w / f < 10 else 0)} {e}" for f, e in
-                        [(1e9, "GW"), (1e6, "MW"), (1e3, "kW"), (1, "W")] if w >= f)
-
         fig = go.Figure(go.Bar(y=gr["Was"], x=gr["W"], orientation="h", marker_color="#3b6fb6",
                                text=[einh(w) for w in gr["W"]], textposition="outside", cliponaxis=False))
         layout(fig, 360, xaxis=dict(type="log", title=t("Leistung (W, logarithmisch)", "Power (W, log scale)"),
@@ -85,6 +106,43 @@ with tabs[0]:
         st.plotly_chart(fig, width="stretch")
         st.caption(t("Werte aus den Vorlesungsfolien (u. a. Umweltbundesamt).",
                      "Values from the lecture slides (incl. German Environment Agency)."))
+
+    st.subheader(t("Größenordnungen zum Anfassen", "Orders of magnitude you can grasp"))
+    LOC = "de-DE" if de() else "en-US"
+    an1, an2 = st.tabs([t("⚡ Leistung: wie viele passen hinein?", "⚡ Power: how many fit in?"),
+                        t("🔋 Energie: was steckt in …?", "🔋 Energy: what is in …?")])
+    with an1:
+        st.caption(t("Klicke auf eine Stufe (oder ⏵ Automatisch): Links füllen sich so viele Objekte der vorigen Stufe "
+                     "auf, wie die Leistung der nächsten ausmacht.",
+                     "Click a level (or ⏵ Auto): on the left, as many objects of the previous level fill up as the "
+                     "next one's power amounts to."))
+        stufen = [dict(art="herz", name=t("Herz", "heart"), w=1.5),
+                  dict(art="kuehl", name=t("Kühlschrank", "fridge"), w=140),
+                  dict(art="wasch", name=t("Waschmaschine", "washing machine"), w=2e3),
+                  dict(art="zug", name="ICE 3", w=8e6),
+                  dict(art="kkw", name=t("Kernkraftwerk", "nuclear plant"), w=1e9),
+                  dict(art="damm", name=t("Drei-Schluchten-Damm", "Three Gorges Dam"), w=18.2e9),
+                  dict(art="de", name=t("alle Kraftwerke DE", "all plants DE"), w=223.3e9)]
+        for s_ in stufen:
+            s_["kurz"] = s_["name"]
+            s_["txt"] = einh(s_["w"])
+        animation(dict(modus="leistung", stufen=stufen, L=dict(
+            locale=LOC, auto=t("Automatisch", "Auto"), gezeigt=t("gezeigt", "showing"), von=t("von", "of"))))
+    with an2:
+        e_anim = st.select_slider(t("Energiemenge", "Amount of energy"),
+                                  options=[1, 10, 60, 1000, 3500], value=10, key="gl_anim_e",
+                                  format_func=lambda x: {1: "1 kWh", 10: t("10 kWh (≈ 1 l Heizöl)", "10 kWh (≈ 1 l heating oil)"),
+                                                         60: t("60 kWh (E-Auto-Akku)", "60 kWh (EV battery)"),
+                                                         1000: "1 MWh", 3500: t("3.500 kWh (Haushalt/Jahr)", "3,500 kWh (household/year)")}[x])
+        animation(dict(modus="energie", kwh=e_anim, auto_kwh_km=0.18, L=dict(
+            locale=LOC, nochmal=t("nochmal", "replay"), heben=t("1 Tonne hochheben", "lift 1 tonne"),
+            auto=t("E-Auto fährt (18 kWh/100 km)", "EV drives (18 kWh/100 km)"),
+            rad=t("Mensch strampelt mit 100 W", "human pedals at 100 W"),
+            wasser=t("60 l Badewanne erwärmen", "heat a 60 l bathtub"), oel=t("l Heizöl", "l heating oil"))))
+        st.caption(t("Alles ohne Verluste gerechnet: E = m·g·h, E = P·t, Q = m·c·ΔT (c_Wasser = 4,19 kJ/(kg·K)). "
+                     "Ab sehr großen Mengen wird die Badewanne rechnerisch „heißer als kochend“ – dann verdampft sie längst.",
+                     "All without losses: E = m·g·h, E = P·t, Q = m·c·ΔT (c_water = 4.19 kJ/(kg·K)). For very large amounts "
+                     "the bathtub would mathematically be “hotter than boiling” – it would have evaporated long ago."))
 
     st.subheader(t("Einheitenrechner", "Unit converter"))
     EINHEITEN = {"J": 1, "kJ": 1e3, "MJ": 1e6, "GJ": 1e9, "TJ": 1e12, "PJ": 1e15, "EJ": 1e18,
