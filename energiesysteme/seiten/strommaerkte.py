@@ -460,13 +460,15 @@ with tabs[3]:
     for name, spalte in reihen:
         if w[spalte].max() <= 1e-6 and name in ("Batterie", "Lastmanagement", "Ungedeckt"):
             continue
-        fig.add_scatter(x=w["zeit"], y=w[spalte], stackgroup="a", name=kw(name), line=dict(width=0),
+        fig.add_scatter(x=w["zeit"], y=w[spalte], stackgroup="a", line=dict(width=0),
+                        name=t("Batterie entladen", "Battery discharging") if name == "Batterie" else kw(name),
                         fillcolor=FARBE[name], row=1, col=1, secondary_y=False)
     fig.add_scatter(x=w["zeit"], y=w["Last"], name=t("Last", "Load"), line=dict(color="black", width=2),
                     row=1, col=1, secondary_y=False)
-    if mit_batt:
-        fig.add_scatter(x=w["zeit"], y=w["Last"] + w["Batterie laden"], name=t("Last + Batterie laden", "Load + battery charging"),
-                        line=dict(color="black", width=1, dash="dot"), row=1, col=1, secondary_y=False)
+    if mit_batt:                                                       # Laden als negative Fläche unter der Nulllinie
+        fig.add_scatter(x=w["zeit"], y=-w["Batterie laden"], stackgroup="b", name=t("Batterie laden", "Battery charging"),
+                        line=dict(width=0), fillcolor="rgba(22,160,133,0.45)", row=1, col=1, secondary_y=False)
+        fig.add_hline(y=0, line_color="grey", line_width=1, row=1, col=1)
     fig.add_scatter(x=w["zeit"], y=w["Preis"], name=t("Preis (Simulation)", "Price (simulation)"),
                     line=dict(color="#e60000", width=3, shape="hv"), row=1, col=1, secondary_y=True)
     if zeige_2017:
@@ -477,10 +479,16 @@ with tabs[3]:
         fig.add_scatter(x=w["zeit"], y=w["Batterie Füllstand"], name=t("Batterie-Füllstand (GWh)", "Battery state of charge (GWh)"),
                         fill="tozeroy", line=dict(color=FARBE["Batterie"], width=1.5), row=2, col=1)
         fig.update_yaxes(title_text="GWh", range=[0, batt_gw * batt_h * 1.05], row=2, col=1)
-    fig.update_yaxes(title_text="GW", row=1, col=1, secondary_y=False)
-    p_max = float(w["Preis"].max())
-    fig.update_yaxes(title_text="€/MWh", row=1, col=1, secondary_y=True,
-                     range=[min(0, float(w["Preis"].min())), max(150, p_max * 1.1)])
+    # Nulllinien von Leistungs- und Preisachse übereinander legen
+    gw_hi = float(max(w["Last"].max(), w[[s for _, s in reihen]].sum(axis=1).max())) * 1.05
+    gw_lo = -float(w["Batterie laden"].max()) * 1.1 if mit_batt else 0.0
+    p_hi = max(150, float(w["Preis"].max()) * 1.1)
+    p_lo = min(float(w["Preis"].min()) * 1.1, 0.0)
+    anteil = max(-gw_lo / (gw_hi - gw_lo) if gw_hi > gw_lo else 0, -p_lo / (p_hi - p_lo))   # Anteil unter null
+    if anteil > 0:
+        gw_lo, p_lo = -anteil / (1 - anteil) * gw_hi, -anteil / (1 - anteil) * p_hi
+    fig.update_yaxes(title_text="GW", row=1, col=1, secondary_y=False, range=[gw_lo, gw_hi])
+    fig.update_yaxes(title_text="€/MWh", row=1, col=1, secondary_y=True, range=[p_lo, p_hi])
     with c2:
         st.plotly_chart(layout(fig, 560 if mit_batt else 470,
                                title=t(f"Einsatz und Preis – KW {woche}", f"Dispatch and price – week {woche}")),
