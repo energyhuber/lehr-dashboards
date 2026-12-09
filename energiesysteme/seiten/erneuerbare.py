@@ -1,0 +1,390 @@
+"""Abschnitt weitere Erneuerbare und Speicher: Solarthermie, CSP, Wasser, Meer, Biomasse, Geothermie (Kap. 5)."""
+
+import numpy as np
+import pandas as pd
+import plotly.graph_objects as go
+import streamlit as st
+
+from kurs import de, t
+from oeko import profile_laden
+from quiz import selbsttest
+
+RHO_W, G = 1000.0, 9.81
+
+
+def layout(fig, hoehe=400, **kw):
+    fig.update_layout(height=hoehe, margin=dict(l=10, r=10, t=40, b=10),
+                      legend=dict(orientation="h", y=-0.2), **kw)
+    return fig
+
+
+def zahl(x, nk=0):
+    s = f"{x:,.{nk}f}"
+    return s.replace(",", "X").replace(".", ",").replace("X", ".") if de() else s
+
+
+@st.cache_data
+def profile():
+    return profile_laden()
+
+
+def loesung(schritte):
+    """Rechenweg als nummerierte Liste in einem Ausklapper."""
+    with st.expander(t("🧮 Rechenweg", "🧮 Solution steps")):
+        st.markdown("\n".join(f"{k}. {s}" for k, s in enumerate(schritte, 1)))
+
+
+st.title(t("🌊 Weitere Erneuerbare & Speicher", "🌊 Other renewables & storage"))
+st.markdown(t(
+    "Neben Wind und PV: Solarwärme, solarthermische Kraftwerke, Wasserkraft, Meeresenergie, Biomasse und Geothermie – "
+    "jeweils mit der Rechenübung aus der Vorlesung. Zum Schluss: Wie passt alles ins Netz, und welche Speicher braucht es?",
+    "Besides wind and PV: solar heat, concentrated solar power, hydro, ocean energy, biomass and geothermal – each with the "
+    "calculation exercise from the lecture. Finally: how does it all fit into the grid, and which storage is needed?"))
+
+tabs = st.tabs([t("🌡️ Solarthermie", "🌡️ Solar thermal"), "🪞 CSP", t("💧 Wasserkraft", "💧 Hydro"),
+                t("🌊 Meer", "🌊 Ocean"), t("🌱 Biomasse", "🌱 Biomass"), t("🌋 Geothermie", "🌋 Geothermal"),
+                t("📊 Vergleich", "📊 Comparison"), t("🔋 Netz & Speicher", "🔋 Grid & storage"), t("🎯 Quiz", "🎯 Quiz")])
+
+# ==============================================================================================
+# 1  Solarthermie
+# ==============================================================================================
+with tabs[0]:
+    st.subheader(t("Übung: Warmwasser mit Solarthermie", "Exercise: hot water with solar thermal"))
+    st.markdown(t("Kollektoren (Flach- oder Vakuumröhrenkollektor) erwärmen eine Solarflüssigkeit, die über einen Wärmetauscher "
+                  "den Speicher lädt; der Kessel heizt bei Bedarf nach.",
+                  "Collectors (flat-plate or evacuated tube) heat a solar fluid which charges the storage tank via a heat "
+                  "exchanger; the boiler tops up when needed."))
+    c1, c2 = st.columns([1, 1.5])
+    with c1:
+        pers = st.slider(t("Personen", "Persons"), 1, 8, 4, key="er_p")
+        liter = st.slider(t("Warmwasser je Person (l/Tag)", "Hot water per person (l/day)"), 20, 100, 50, 5, key="er_l")
+        tk, tw = 10, st.slider(t("Warmwassertemperatur (°C)", "Hot water temperature (°C)"), 35, 65, 45, key="er_tw")
+        flaeche = st.slider(t("Kollektorfläche (m²)", "Collector area (m²)"), 1.0, 15.0, 5.0, 0.5, key="er_a")
+        ertrag = st.slider(t("Kollektorertrag (kWh/(m²·a))", "Collector yield (kWh/(m²·a))"), 250, 600, 400, 10, key="er_y")
+        eta_k = st.slider(t("Wirkungsgrad Gaskessel (%)", "Gas boiler efficiency (%)"), 70, 100, 90, key="er_ek") / 100
+    q_tag = pers * liter * 4.18 * (tw - tk) / 3600
+    q_jahr = q_tag * 365
+    solar = min(flaeche * ertrag, q_jahr)
+    with c2:
+        m = st.columns(2)
+        m[0].metric(t("a) Wärme pro Tag", "a) heat per day"), f"{zahl(q_tag, 2)} kWh")
+        m[1].metric(t("b) pro Jahr", "b) per year"), f"{zahl(q_jahr)} kWh")
+        m = st.columns(2)
+        m[0].metric(t("c) Solarer Deckungsanteil", "c) solar fraction"), f"{zahl(solar / q_jahr * 100)} %")
+        m[1].metric(t("d) eingespartes Erdgas", "d) natural gas saved"), f"{zahl(solar / eta_k)} kWh")
+        fig = go.Figure(go.Pie(labels=[t("Solar", "Solar"), t("Kessel", "Boiler")], values=[solar, q_jahr - solar], hole=0.5,
+                               marker_colors=["#f2b705", "#e67e22"], sort=False))
+        layout(fig, 250, showlegend=True)
+        st.plotly_chart(fig, width="stretch")
+    loesung([t(f"Q = m · c · ΔT = {pers * liter} kg · 4,18 kJ/(kg·K) · {tw - tk} K = {zahl(pers * liter * 4.18 * (tw - tk))} kJ = "
+               f"{zahl(q_tag, 2)} kWh pro Tag", f"Q = m · c · ΔT = {pers * liter} kg · 4.18 kJ/(kg·K) · {tw - tk} K = "
+               f"{pers * liter * 4.18 * (tw - tk):,.0f} kJ = {q_tag:.2f} kWh per day"),
+             t(f"× 365 = {zahl(q_jahr)} kWh pro Jahr", f"× 365 = {q_jahr:,.0f} kWh per year"),
+             t(f"Kollektor: {zahl(flaeche, 1)} m² × {ertrag} kWh/(m²·a) = {zahl(flaeche * ertrag)} kWh → "
+               f"Anteil {zahl(solar / q_jahr * 100)} % (zeitlicher Verlauf vernachlässigt)",
+               f"Collector: {flaeche:.1f} m² × {ertrag} kWh/(m²·a) = {flaeche * ertrag:,.0f} kWh → share {solar / q_jahr * 100:.0f} % "
+               "(timing neglected)"),
+             t(f"Gas: {zahl(solar)} kWh / {zahl(eta_k, 2)} = {zahl(solar / eta_k)} kWh", f"Gas: {solar:,.0f} kWh / {eta_k:.2f} = "
+               f"{solar / eta_k:,.0f} kWh")])
+
+# ==============================================================================================
+# 2  CSP
+# ==============================================================================================
+with tabs[1]:
+    st.subheader(t("Übung: Parabolrinnenkraftwerk – wie viel Spiegelfläche?", "Exercise: parabolic trough plant – how much mirror area?"))
+    st.markdown(t("Spiegel bündeln die **Direktstrahlung** auf ein Absorberrohr, ein Thermoöl wird auf rund 400 °C erhitzt und "
+                  "treibt über einen Dampfkreislauf eine Turbine an. Mit **thermischem Speicher** (Salzschmelze) läuft das "
+                  "Kraftwerk auch nach Sonnenuntergang – ein Vorteil gegenüber PV.",
+                  "Mirrors concentrate **direct radiation** onto an absorber tube; a thermal oil is heated to about 400 °C and "
+                  "drives a turbine via a steam cycle. With **thermal storage** (molten salt) the plant keeps running after "
+                  "sunset – an advantage over PV."))
+    c1, c2 = st.columns([1, 1.5])
+    with c1:
+        p_csp = st.slider(t("Elektrische Leistung (MW)", "Electrical capacity (MW)"), 10, 500, 50, 10, key="er_pcsp")
+        vls = st.slider(t("Volllaststunden mit Speicher (h/a)", "Full-load hours with storage (h/a)"), 1500, 6000, 3500, 100, key="er_vcsp")
+        dni = st.slider(t("Direktnormalstrahlung (kWh/(m²·a))", "Direct normal irradiation (kWh/(m²·a))"), 1500, 3200, 2500, 50, key="er_dni")
+        eta_csp = st.slider(t("Jahreswirkungsgrad Sonne → Strom (%)", "Annual efficiency sun → power (%)"), 8, 25, 15, key="er_ecsp") / 100
+    e_gwh = p_csp * vls / 1000
+    je_m2 = dni * eta_csp
+    flaeche = e_gwh * 1e6 / je_m2
+    with c2:
+        m = st.columns(2)
+        m[0].metric(t("a) Strom pro Jahr", "a) power per year"), f"{zahl(e_gwh)} GWh")
+        m[1].metric(t("b) Strom je m² Spiegel", "b) power per m² mirror"), f"{zahl(je_m2)} kWh/a")
+        m = st.columns(2)
+        m[0].metric(t("c) Spiegelfläche", "c) mirror area"), f"{zahl(flaeche / 1e6, 2)} km²")
+        m[1].metric(t("d) Fußballfelder (7.140 m²)", "d) football pitches (7,140 m²)"), zahl(flaeche / 7140))
+    loesung([t(f"{p_csp} MW × {zahl(vls)} h = {zahl(e_gwh)} GWh", f"{p_csp} MW × {vls:,} h = {e_gwh:,.0f} GWh"),
+             t(f"{zahl(dni)} kWh/m² × {zahl(eta_csp * 100)} % = {zahl(je_m2)} kWh/m²", f"{dni:,} kWh/m² × {eta_csp * 100:.0f} % = {je_m2:,.0f} kWh/m²"),
+             t(f"{zahl(e_gwh)} GWh / {zahl(je_m2)} kWh/m² = {zahl(flaeche)} m²", f"{e_gwh:,.0f} GWh / {je_m2:,.0f} kWh/m² = {flaeche:,.0f} m²"),
+             t(f"{zahl(flaeche)} / 7.140 ≈ {zahl(flaeche / 7140)} Fußballfelder", f"{flaeche:,.0f} / 7,140 ≈ {flaeche / 7140:,.0f} pitches")])
+
+# ==============================================================================================
+# 3  Wasserkraft
+# ==============================================================================================
+with tabs[2]:
+    st.subheader(t("Leistung eines Wasserkraftwerks", "Power of a hydro plant"))
+    st.latex(r"P = \eta \cdot \rho \cdot g \cdot \dot V \cdot h")
+    c1, c2 = st.columns([1, 1.5])
+    with c1:
+        q = st.number_input(t("Durchfluss V̇ (m³/s)", "Flow rate V̇ (m³/s)"), 0.1, 10000.0, 300.0, 10.0, key="er_q")
+        h = st.number_input(t("Fallhöhe h (m)", "Head h (m)"), 1.0, 2000.0, 10.0, 1.0, key="er_h")
+        eta_w = st.slider(t("Wirkungsgrad (%)", "Efficiency (%)"), 70, 95, 88, key="er_ew") / 100
+        p_w = eta_w * RHO_W * G * q * h / 1e6
+        st.metric(t("Leistung", "Power"), f"{zahl(p_w, 1)} MW")
+        typ = ("Pelton" if h > 300 else "Francis" if h > 40 else "Kaplan")
+        st.metric(t("typische Turbine", "typical turbine"), typ)
+    with c2:
+        fig = go.Figure()
+        for name, (h0, h1), farbe in [("Kaplan", (1, 70), "#2e86c1"), ("Francis", (20, 700), "#16a085"), ("Pelton", (200, 2000), "#8e44ad")]:
+            fig.add_scatter(x=[h0, h1, h1, h0, h0], y=[0.5, 0.5, 1.5, 1.5, 0.5], fill="toself", mode="lines",
+                            name=name, line=dict(color=farbe), opacity=0.5)
+        fig.add_vline(x=h, line_color="#c0392b", line_width=3, annotation_text=t("eingestellt", "selected"))
+        layout(fig, 220, xaxis=dict(type="log", title=t("Fallhöhe (m, log.)", "Head (m, log)")), yaxis=dict(visible=False),
+               title=t("Einsatzbereiche der Turbinen (grob)", "Operating ranges of turbines (rough)"))
+        st.plotly_chart(fig, width="stretch")
+        st.caption(t("Kaplan: Laufwasser, viel Wasser, wenig Gefälle · Francis: mittlere Fallhöhen, auch Pumpspeicher · "
+                     "Pelton: Hochdruck im Gebirge, wenig Wasser. Deutschland 2025: 5,4 GW Wasserkraft, 17,8 TWh "
+                     "(≈ 3.300 h), 9,9 GW Pumpspeicher.",
+                     "Kaplan: run-of-river, lots of water, low head · Francis: medium heads, also pumped storage · "
+                     "Pelton: high pressure in mountains, little water. Germany 2025: 5.4 GW hydro, 17.8 TWh (≈ 3,300 h), "
+                     "9.9 GW pumped storage."))
+
+    st.subheader(t("Übung (Fermi): Wie groß muss ein Pumpspeicher sein?", "Exercise (Fermi): how big must pumped storage be?"))
+    st.latex(r"E = \rho \cdot g \cdot h \cdot V")
+    c1, c2 = st.columns([1, 1.5])
+    with c1:
+        e_ps = st.slider(t("Speicherenergie (GWh)", "Stored energy (GWh)"), 0.5, 20.0, 1.0, 0.5, key="er_eps")
+        h_ps = st.slider(t("Fallhöhe (m)", "Head (m)"), 50, 800, 300, 10, key="er_hps")
+        tiefe = st.slider(t("nutzbare Beckentiefe (m)", "usable basin depth (m)"), 5, 50, 20, key="er_tps")
+        eta_ps = st.slider(t("Wirkungsgrad Pumpen + Turbinieren (%)", "Efficiency pumping + generating (%)"), 60, 85, 75, key="er_eps2") / 100
+    vol = e_ps * 3.6e12 / (RHO_W * G * h_ps)
+    with c2:
+        m = st.columns(2)
+        m[0].metric(t("a) Wasservolumen", "a) water volume"), f"{zahl(vol / 1e6, 2)} Mio. m³" if de() else f"{vol / 1e6:.2f} million m³")
+        m[1].metric(t("b) Beckenfläche", "b) basin area"), f"{zahl(vol / tiefe / 1e4, 1)} ha")
+        m = st.columns(2)
+        m[0].metric(t("Seitenlänge (quadratisch)", "side length (square)"), f"{zahl(np.sqrt(vol / tiefe))} m")
+        m[1].metric(t("c) Strom zum Laden", "c) power to charge"), f"{zahl(e_ps / eta_ps, 2)} GWh")
+        st.caption(t("Zum Vergleich: Ein großer Batteriespeicher mit 1 GWh passt auf wenige Hektar Fläche – Pumpspeicher "
+                     "brauchen Gebirge und große Becken.",
+                     "For comparison: a large 1 GWh battery fits on a few hectares – pumped storage needs mountains and "
+                     "large basins."))
+
+# ==============================================================================================
+# 4  Meer
+# ==============================================================================================
+with tabs[3]:
+    st.subheader(t("Übung: Gezeitenkraftwerk – wie viel Energie steckt im Tidenhub?",
+                   "Exercise: tidal power plant – how much energy is in the tidal range?"))
+    st.latex(r"E = \tfrac{1}{2}\,\rho\,g\,A\,h^2")
+    c1, c2 = st.columns([1, 1.5])
+    with c1:
+        a_km2 = st.slider(t("Beckenfläche (km²)", "Basin area (km²)"), 1.0, 100.0, 20.0, 1.0, key="er_a_t")
+        hub = st.slider(t("Tidenhub (m)", "Tidal range (m)"), 1.0, 15.0, 8.0, 0.5, key="er_hub")
+        eta_t = st.slider(t("Gesamtwirkungsgrad (%)", "Overall efficiency (%)"), 10, 60, 30, key="er_et") / 100
+        hh = st.number_input(t("Haushalt (kWh/a)", "Household (kWh/a)"), 1000, 10000, 3500, 100, key="er_hh")
+    e_tide = 0.5 * 1025 * G * a_km2 * 1e6 * hub ** 2 / 3.6e9                  # MWh
+    e_jahr = e_tide * 705
+    with c2:
+        m = st.columns(3)
+        m[0].metric(t("a) je Tide", "a) per tide"), f"{zahl(e_tide)} MWh")
+        m[1].metric(t("b) pro Jahr (705 Tiden)", "b) per year (705 tides)"), f"{zahl(e_jahr / 1e3)} GWh")
+        m[2].metric(t("c) Haushalte", "c) households"), zahl(e_jahr * eta_t * 1000 / hh))
+        hubs = np.linspace(1, 15, 60)
+        fig = go.Figure(go.Scatter(x=hubs, y=0.5 * 1025 * G * a_km2 * 1e6 * hubs ** 2 / 3.6e9 * 705 * eta_t / 1e3,
+                                   line=dict(color="#2e86c1", width=3)))
+        fig.add_scatter(x=[hub], y=[e_jahr * eta_t / 1e3], mode="markers", marker=dict(size=12, color="#c0392b"))
+        layout(fig, 260, xaxis_title=t("Tidenhub (m)", "Tidal range (m)"), yaxis_title=t("nutzbare Energie (GWh/a)", "usable energy (GWh/a)"),
+               showlegend=False, title=t("Doppelter Tidenhub → vierfache Energie", "Double tidal range → four times the energy"))
+        st.plotly_chart(fig, width="stretch")
+    st.caption(t("Dichte Meerwasser 1.025 kg/m³. Beispiel: Gezeitenkraftwerk La Rance (Frankreich). Weitere Meerestechniken: "
+                 "Wellenenergiewandler, Meeresströmungskraftwerke, Meereswärmekraftwerke (OTEC).",
+                 "Sea water density 1,025 kg/m³. Example: La Rance tidal power plant (France). Other ocean technologies: wave "
+                 "energy converters, tidal stream turbines, ocean thermal energy conversion (OTEC)."))
+
+# ==============================================================================================
+# 5  Biomasse
+# ==============================================================================================
+with tabs[4]:
+    c1, c2 = st.columns(2)
+    with c1:
+        st.subheader(t("Übung: Biogas – wie viel Fläche?", "Exercise: biogas – how much land?"))
+        ertrag = st.slider(t("Silomais (t Frischmasse/(ha·a))", "Maize silage (t fresh matter/(ha·a))"), 20, 60, 45, key="er_mais")
+        ausbeute = st.slider(t("Biogasausbeute (m³/t)", "Biogas yield (m³/t)"), 100, 250, 200, 5, key="er_aus")
+        ch4 = st.slider(t("Methangehalt (%)", "Methane content (%)"), 45, 65, 53, key="er_ch4") / 100
+        eta_bhkw = st.slider(t("η elektrisch BHKW (%)", "η electrical CHP unit (%)"), 30, 45, 40, key="er_bhkw") / 100
+        p_bga = st.number_input(t("Anlagenleistung (kW_el)", "Plant capacity (kW_el)"), 50, 5000, 500, 50, key="er_pbga")
+        vls_bga = st.slider(t("Volllaststunden (h/a)", "Full-load hours (h/a)"), 3000, 8500, 8000, 100, key="er_vbga")
+        strom_ha = ertrag * ausbeute * ch4 * 9.97 * eta_bhkw                     # kWh_el je ha
+        m = st.columns(3)
+        m[0].metric(t("a) Strom je ha", "a) power per ha"), f"{zahl(strom_ha)} kWh")
+        m[1].metric(t("b) Haushalte je ha", "b) households per ha"), zahl(strom_ha / 3500, 1))
+        m[2].metric(t("c) Anbaufläche", "c) crop area"), f"{zahl(p_bga * vls_bga / strom_ha)} ha")
+        st.caption(t(f"Zum Vergleich: 1 ha PV-Freifläche liefert rund 1.000 MWh/a – etwa {zahl(1e6 / strom_ha)}-mal so viel "
+                     "Strom wie 1 ha Mais.",
+                     f"For comparison: 1 ha of ground-mounted PV yields about 1,000 MWh/a – roughly {1e6 / strom_ha:.0f} times "
+                     "as much power as 1 ha of maize."))
+    with c2:
+        st.subheader(t("Übung: Pelletheizung im Einfamilienhaus", "Exercise: pellet heating in a single-family house"))
+        q_p = st.number_input(t("Wärmebedarf (kWh/a)", "Heat demand (kWh/a)"), 2000, 60000, 20000, 1000, key="er_qp")
+        hu_p = st.number_input(t("Heizwert Pellets (kWh/kg)", "LHV pellets (kWh/kg)"), 4.0, 5.5, 4.8, 0.1, key="er_hup")
+        eta_p = st.slider(t("Kesselwirkungsgrad (%)", "Boiler efficiency (%)"), 70, 100, 90, key="er_etap") / 100
+        dichte = st.number_input(t("Schüttdichte (kg/m³)", "Bulk density (kg/m³)"), 500, 750, 650, 10, key="er_rho")
+        preis_p = st.number_input(t("Pelletpreis (€/t)", "Pellet price (€/t)"), 150, 800, 400, 10, key="er_pp")
+        kg = q_p / eta_p / hu_p
+        m = st.columns(3)
+        m[0].metric(t("a) Pellets", "a) pellets"), f"{zahl(kg)} kg")
+        m[1].metric(t("b) Lager", "b) storage"), f"{zahl(kg / dichte, 1)} m³")
+        m[2].metric(t("c) Kosten", "c) cost"), f"{zahl(kg / 1000 * preis_p)} €")
+    st.subheader(t("Biogas im Energiesystem (Ende 2025)", "Biogas in the energy system (end of 2025)"))
+    m = st.columns(4)
+    m[0].metric(t("Anlagen mit Verstromung", "Plants with power generation"), "9.315" if de() else "9,315")
+    m[1].metric(t("installierte Leistung", "installed capacity"), "6,8 GW" if de() else "6.8 GW")
+    m[2].metric(t("Bemessungsleistung", "rated continuous output"), "3,3 GW" if de() else "3.3 GW")
+    m[3].metric(t("Strom 2025", "Power 2025"), "29 TWh")
+    st.caption(t("Fachverband Biogas, Branchenzahlen 2025. Die installierte Leistung ist etwa doppelt so hoch wie die "
+                 "Dauerleistung – Anlagen können bei hoher Residuallast gezielt mehr liefern. Wärmenutzung und Substratwahl "
+                 "(Gülle statt Mais) entscheiden über Effizienz und Klimawirkung.",
+                 "Fachverband Biogas, industry figures 2025. Installed capacity is about twice the continuous output – plants "
+                 "can deliver more at high residual load. Heat use and choice of substrate (manure instead of maize) decide on "
+                 "efficiency and climate impact."))
+
+# ==============================================================================================
+# 6  Geothermie
+# ==============================================================================================
+with tabs[5]:
+    st.subheader(t("Geothermisches Heizwerk: Wie viel Wärme liefert eine Bohrung?",
+                   "Geothermal heating plant: how much heat does a well deliver?"))
+    st.latex(r"\dot Q = \dot m \cdot c_p \cdot (T_\text{Förder} - T_\text{Rückgabe})")
+    c1, c2 = st.columns([1, 1.5])
+    with c1:
+        fl = st.slider(t("Förderrate (l/s)", "Flow rate (l/s)"), 10, 200, 100, 5, key="er_fl")
+        t_f = st.slider(t("Fördertemperatur (°C)", "Production temperature (°C)"), 40, 180, 120, 5, key="er_tf")
+        t_r = st.slider(t("Rückgabetemperatur (°C)", "Reinjection temperature (°C)"), 20, 80, 55, 5, key="er_tr")
+        vls_g = st.slider(t("Volllaststunden Wärme (h/a)", "Heat full-load hours (h/a)"), 2000, 7000, 4500, 100, key="er_vg")
+    q_mw = fl * 4.18 * max(0, t_f - t_r) / 1000
+    eta_c = 1 - (t_r + 273.15) / (t_f + 273.15)
+    with c2:
+        m = st.columns(3)
+        m[0].metric(t("Wärmeleistung", "Heat output"), f"{zahl(q_mw, 1)} MW_th")
+        m[1].metric(t("Wärme pro Jahr", "Heat per year"), f"{zahl(q_mw * vls_g / 1000, 1)} GWh")
+        m[2].metric(t("Haushalte (15 MWh/a)", "Households (15 MWh/a)"), zahl(q_mw * vls_g / 15))
+        st.metric(t("Carnot-Grenze für Strom", "Carnot limit for power"), f"{zahl(eta_c * 100, 1)} %",
+                  t("real ≈ 10 % – Geothermie ist vor allem eine Wärmequelle", "real ≈ 10 % – geothermal is mainly a heat source"),
+                  delta_color="off")
+        st.caption(t("Deutschland 2026: 442 MW thermisch, 47 MW elektrisch aus tiefer Geothermie; 18 Anlagen im Bau, 178 in "
+                     "Planung – vor allem in Bayern (Malm) und am Oberrhein (Bundesverband Geothermie).",
+                     "Germany 2026: 442 MW thermal, 47 MW electrical from deep geothermal; 18 plants under construction, 178 "
+                     "planned – mainly in Bavaria (Malm) and the Upper Rhine (German Geothermal Association)."))
+    with st.expander(t("👥 Rollenspiel: Geothermie-Heizwerk – bohren oder nicht?", "👥 Role play: geothermal heating plant – drill or not?")):
+        st.markdown(t(
+            "Eine Stadt im Alpenvorland plant ein geothermisches Heizwerk mit Fernwärmenetz. Rollen: Stadtwerke, "
+            "Bürgerinitiative, Umweltamt, Geologin, Kämmerer, Landwirt. Jede Gruppe legt einen Entscheidungsvorschlag mit je "
+            "zwei Pro- und Contra-Argumenten vor.\n\n"
+            "*Hilfen:* Fündigkeitsrisiko (die Bohrung findet nicht genug heißes Wasser) · ein Wärmenetz braucht hohe "
+            "Anschlussdichte · Alternativen: Wärmepumpen, Biomasse, Gas · Wer trägt das finanzielle Risiko?",
+            "A town in the Alpine foothills plans a geothermal heating plant with a district heating network. Roles: municipal "
+            "utility, citizens' initiative, environmental agency, geologist, treasurer, farmer. Each group presents a decision "
+            "proposal with two pro and two con arguments.\n\n"
+            "*Hints:* exploration risk (the well does not find enough hot water) · a heat network needs high connection "
+            "density · alternatives: heat pumps, biomass, gas · who bears the financial risk?"))
+
+# ==============================================================================================
+# 7  Vergleich
+# ==============================================================================================
+with tabs[6]:
+    st.subheader(t("Vergleich der Technologien: Deutschland 2025", "Comparison of technologies: Germany 2025"))
+    vg = pd.DataFrame({
+        t("Technologie", "Technology"): ["Photovoltaik" if de() else "Photovoltaics", t("Wind an Land", "Onshore wind"),
+                                         t("Wind auf See", "Offshore wind"), t("Wasserkraft", "Hydro"), t("Biomasse", "Biomass")],
+        t("Leistung Ende 2025", "Capacity end of 2025"): ["118 GW (DC)", "68,2 GW", "9,7 GW", t("5,4 GW (+ 9,9 GW Pumpspeicher)", "5.4 GW (+ 9.9 GW pumped storage)"), "9,0 GW"],
+        t("Erzeugung 2025", "Generation 2025"): ["≈ 87 TWh", "106 TWh", "26,1 TWh", "17,8 TWh", "≈ 36 TWh"],
+        "h": [800, 1600, 2750, 3300, 4000],
+        t("Charakter", "Character"): [t("fluktuierend, tagesperiodisch", "fluctuating, daily cycle"),
+                                      t("fluktuierend, im Winter stärker", "fluctuating, stronger in winter"),
+                                      t("fluktuierend, hohe Auslastung", "fluctuating, high utilisation"),
+                                      t("regelbar, Speicher möglich", "dispatchable, storage possible"),
+                                      t("regelbar, speicherbar, Wärme", "dispatchable, storable, heat")]})
+    if not de():
+        for c in vg.columns[1:3]:
+            vg[c] = vg[c].str.replace(",", ".")
+    c1, c2 = st.columns([1.6, 1])
+    with c1:
+        st.dataframe(vg.rename(columns={"h": t("Auslastung (rechn.)", "Utilisation (calc.)")}).style.format(
+            {t("Auslastung (rechn.)", "Utilisation (calc.)"): lambda v: f"≈ {zahl(v)} h"}), hide_index=True, width="stretch")
+        st.caption(t("Quellen laut Folie: Energy-Charts (Fraunhofer ISE), Fachverband Biogas u. a.",
+                     "Sources per slide: Energy-Charts (Fraunhofer ISE), Fachverband Biogas et al."))
+    with c2:
+        fig = go.Figure(go.Bar(y=vg.iloc[:, 0], x=vg["h"], orientation="h",
+                               marker_color=["#f2b705", "#4fb3e8", "#2f5aa8", "#2e86c1", "#2e8b57"],
+                               text=[f"{zahl(v)} h" for v in vg["h"]], textposition="outside", cliponaxis=False))
+        layout(fig, 300, xaxis=dict(range=[0, 5000], title=t("Volllaststunden", "Full-load hours")), yaxis=dict(autorange="reversed"))
+        st.plotly_chart(fig, width="stretch")
+    st.subheader(t("Welt 2025", "World 2025"))
+    welt = pd.DataFrame({
+        t("Technologie", "Technology"): ["Solar (PV + CSP)", "Wind", t("Wasserkraft", "Hydro"),
+                                         t("Biomasse, Geothermie, Sonstige", "Biomass, geothermal, other")],
+        t("Leistung", "Capacity"): ["≈ 2.400 GW", "≈ 1.290 GW", "≈ 1.300 GW", "≈ 170 GW"],
+        t("Zubau 2025", "Additions 2025"): ["+ 511 GW", "+ 159 GW", "+ 18 GW", "+ 4 GW"],
+        t("Erzeugung", "Generation"): ["2.778 TWh", "2.715 TWh", "4.437 TWh", "≈ 800 TWh"],
+        t("Anteil Weltstrom", "Share of world power"): ["8,7 %", "8,5 %", "14 %", "–"]})
+    if not de():
+        for c in welt.columns[1:]:
+            welt[c] = welt[c].str.replace(".", "§").str.replace(",", ".").str.replace("§", ",")
+    st.dataframe(welt, hide_index=True, width="stretch")
+
+# ==============================================================================================
+# 8  Netz & Speicher
+# ==============================================================================================
+with tabs[7]:
+    st.subheader(t("Residuallast: Was Wind und PV nicht decken", "Residual load: what wind and PV do not cover"))
+    st.latex(r"\text{Residuallast}(t) = \text{Verbrauch}(t) - \text{PV}(t) - \text{Wind}(t)")
+    prof = profile()
+    c1, c2 = st.columns([1, 2.4])
+    with c1:
+        g_pv = st.slider("PV (GW)", 0, 500, 118, 5, key="er_gpv")
+        g_won = st.slider(t("Wind an Land (GW)", "Onshore wind (GW)"), 0, 300, 68, 2, key="er_gwon")
+        g_woff = st.slider(t("Wind auf See (GW)", "Offshore wind (GW)"), 0, 80, 10, 1, key="er_gwoff")
+        sonst = st.slider(t("Biomasse + Wasser (GW, konstant)", "Biomass + hydro (GW, constant)"), 0.0, 15.0, 6.0, 0.5, key="er_sonst")
+    last = prof["last_mw"].to_numpy() / 1000
+    ee = g_pv * prof["cf_pv"].to_numpy() + g_won * prof["cf_wind_on"].to_numpy() + g_woff * prof["cf_wind_off"].to_numpy() + sonst
+    rl = last - ee
+    with c2:
+        fig = go.Figure()
+        fig.add_scatter(x=np.arange(1, 8761), y=np.sort(rl)[::-1], fill="tozeroy", line=dict(color="#2c3e50", width=2),
+                        name=t("Residuallast", "Residual load"))
+        fig.add_hline(y=0, line_color="grey")
+        layout(fig, 340, xaxis_title=t("Stunden des Jahres (sortiert)", "Hours of the year (sorted)"), yaxis_title="GW",
+               title=t("Dauerlinie der Residuallast (Lastprofil 2017)", "Duration curve of residual load (load profile 2017)"))
+        st.plotly_chart(fig, width="stretch")
+    m = st.columns(4)
+    m[0].metric(t("EE-Anteil (ohne Speicher)", "RE share (without storage)"), f"{zahl(np.minimum(ee, last).sum() / last.sum() * 100)} %")
+    m[1].metric(t("Stunden mit Überschuss", "Hours with surplus"), zahl((rl < 0).sum()))
+    m[2].metric(t("Überschuss gesamt", "Total surplus"), f"{zahl(-rl[rl < 0].sum() / 1000, 1)} TWh")
+    m[3].metric(t("höchste Residuallast", "peak residual load"), f"{zahl(rl.max(), 1)} GW")
+    st.caption(t("Positive Residuallast müssen regelbare Kraftwerke, Speicher, Importe oder Lastmanagement decken; Überschüsse "
+                 "lassen sich speichern, exportieren, in Wärme oder Wasserstoff umwandeln – oder werden abgeregelt. Wie das am "
+                 "Strommarkt aussieht, zeigt **Strommärkte → Dispatch-Simulation** (mit Batterie und Lastmanagement).",
+                 "Positive residual load must be covered by dispatchable plants, storage, imports or demand response; surpluses "
+                 "can be stored, exported, converted into heat or hydrogen – or are curtailed. How this looks on the power market "
+                 "is shown in **Electricity markets → dispatch simulation** (with battery and demand response)."))
+    st.subheader(t("Speichertechnologien", "Storage technologies"))
+    st.dataframe(pd.DataFrame({
+        t("Zeitskala", "Time scale"): [t("Kurzfrist (Sekunden bis Stunden)", "Short term (seconds to hours)"),
+                                       t("Mittelfrist (Stunden bis Tage)", "Medium term (hours to days)"),
+                                       t("Langfrist (Wochen bis Saison)", "Long term (weeks to season)"), t("Wärme", "Heat")],
+        t("Technologien", "Technologies"): [t("Schwungrad, Kondensatoren/Spulen, Batterien", "flywheel, capacitors/coils, batteries"),
+                                            t("Pumpspeicher, Druckluft, elektrothermische Speicher", "pumped hydro, compressed air, electro-thermal storage"),
+                                            t("Wasserstoff und Methanisierung", "hydrogen and methanation"),
+                                            t("Warmwasserspeicher, thermoaktive Bauteile", "hot water tanks, thermally activated building parts")]}),
+        hide_index=True, width="stretch")
+    st.caption(t("Dazu „virtuelle Speicher“: Power-to-Heat, flexible Gaskraftwerke, E-Autos und andere Smart-Grid-Elemente.",
+                 "Plus “virtual storage”: power-to-heat, flexible gas plants, EVs and other smart-grid elements."))
+
+# ==============================================================================================
+# 9  Quiz
+# ==============================================================================================
+with tabs[8]:
+    st.page_link("seiten/quiz.py", label=t("Zum Live-Quiz und allen Fragen", "To the live quiz and all questions"), icon="🎯")
+    selbsttest(["erneuerbare"], key="er_quiz")

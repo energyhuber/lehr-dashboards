@@ -6,14 +6,23 @@ Jeder Unterordner ist eine eigenständige App mit eigener `requirements.txt`.
 ## Kurs-Dashboard Energiesysteme
 
 **https://energysystems.streamlit.app** (auch https://thi-energy.streamlit.app) – alle Abschnitte des Kurses in einer App ([`energiesysteme/`](energiesysteme/)):
-Grundlagen · Thermische Kraftwerke · Wind · Photovoltaik · Wirtschaftlichkeit · Strommärkte.
+Grundlagen · Sektoren & Dekarbonisierung · Thermische Kraftwerke · Wind · Photovoltaik · Weitere Erneuerbare & Speicher · Wirtschaftlichkeit · Strommärkte · Quiz.
 Wind und Photovoltaik binden die Einzel-Apps `betz/` und `pv/` ein – es gibt nur eine Codebasis,
-die Einzel-Adressen unten funktionieren weiter. Abschnitte ohne Inhalt sind als Platzhalter angelegt.
+die Einzel-Adressen unten funktionieren weiter.
+Einstellungen stehen jeweils neben den Grafiken, die Seitenleiste enthält nur Navigation und Sprache.
 
+- **Grundlagen (Kap. 1–2):** Energie vs. Leistung, Einheitenrechner, Wirkungsgradketten (Mobilität, Wärme),
+  Brennstoffe & Heizkostenvergleich, Hauptsätze & Carnot, Primärenergie/Strommix 2025, Volllaststunden.
+- **Sektoren & Dekarbonisierung (Kap. 3):** zusätzlicher Strombedarf, Wärmepumpe (COP), Verkehrsübung
+  Diesel/E-Auto/Bahn, Zement & Stahl (Stöchiometrie), Wasserstoffkosten (LCOH) und Farben.
+- **Thermische Kraftwerke (Kap. 4):** Überblick, Rankine im T-s-Diagramm + Sankey + Kühlwasser, Gasturbine & GuD,
+  KWK (Primärenergieeinsparung), Brennstoff/CO₂ je kWh, Kernenergie.
+- **Weitere Erneuerbare & Speicher (Kap. 5):** Übungen zu Solarthermie, CSP, Pumpspeicher, Gezeiten, Biogas, Pellets,
+  Geothermie; Technologievergleich DE/Welt 2025; Residuallast und Speichertechnologien.
 - **Wirtschaftlichkeit:** Experiment zum Wert des Geldes, Kapitalwert/Annuität/interner Zinsfuß,
   LCOE-Rechner mit Technologievergleich und Sensitivitäten, Übungen mit Lösungsweg, Quiz.
 - **Strommärkte:** Angebot & Nachfrage (Monopol, externe Effekte), Grenzkosten & Gebot, Merit Order,
-  stündliche Dispatch-Simulation (Profile 2017 aus `energiesysteme/daten/`), Marktwert von Wind & PV, Marktdesign.
+  stündliche Dispatch-Simulation mit Batterie & Lastmanagement (Profile 2017 aus `energiesysteme/daten/`), Marktwert von Wind & PV, Marktdesign.
 - **Quiz** (`/quiz`): Selbsttest zu allen Abschnitten und Live-Quiz wie Mentimeter – Lehrperson startet eine
   Runde, Studierende antworten per Code/QR-Code am Handy, Ergebnisse erscheinen live. Fragen in
   `energiesysteme/quizfragen.py`; die Antworten liegen nur im Arbeitsspeicher der App (kein Deployment während der Vorlesung).

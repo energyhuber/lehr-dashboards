@@ -1,11 +1,501 @@
-from kurs import platzhalter, t
+"""Abschnitt Grundlagen: Energie und Klima, Begriffe, Umwandlung, Energiesystem heute (Kap. 1–2)."""
 
-platzhalter(
-    t("Grundlagen", "Fundamentals"), "📐",
-    t("Begriffe und Größen, auf denen alle weiteren Abschnitte aufbauen.",
-      "Concepts and quantities on which all other sections build."),
-    [t("Energieformen, Leistung und Energie, Einheiten (kWh, J, t SKE …)", "Forms of energy, power vs. energy, units (kWh, J, toe …)"),
-     t("Primär-, End- und Nutzenergie – Energieflussbild Deutschland", "Primary, final and useful energy – energy flow chart of Germany"),
-     t("Wirkungsgrad, Nutzungsgrad, Exergie", "Efficiency, utilisation ratio, exergy"),
-     t("Lastgang, Jahresdauerlinie, Volllaststunden", "Load curve, load duration curve, full-load hours")],
-)
+import numpy as np
+import pandas as pd
+import plotly.graph_objects as go
+import streamlit as st
+
+from kurs import de, t
+from oeko import profile_laden
+from quiz import selbsttest
+
+
+def layout(fig, hoehe=400, **kw):
+    fig.update_layout(height=hoehe, margin=dict(l=10, r=10, t=40, b=10),
+                      legend=dict(orientation="h", y=-0.2), **kw)
+    return fig
+
+
+def zahl(x, nk=0):
+    s = f"{x:,.{nk}f}"
+    return s.replace(",", "X").replace(".", ",").replace("X", ".") if de() else s
+
+
+@st.cache_data
+def profile():
+    return profile_laden()
+
+
+st.title(t("📐 Grundlagen", "📐 Fundamentals"))
+st.markdown(t(
+    "Energie und Leistung, Einheiten, die Kette von der Primär- zur Nutzenergie, die Grenzen der Umwandlung "
+    "(Hauptsätze, Carnot) und ein Blick auf das Energiesystem heute – die Basis für alle weiteren Abschnitte.",
+    "Energy and power, units, the chain from primary to useful energy, the limits of conversion (laws of "
+    "thermodynamics, Carnot) and a look at today's energy system – the basis for all other sections."))
+
+tabs = st.tabs([t("⚡ Energie & Leistung", "⚡ Energy & power"),
+                t("🔗 Wirkungsgradketten", "🔗 Efficiency chains"),
+                t("🔥 Brennstoffe & Heizkosten", "🔥 Fuels & heating cost"),
+                t("🌡️ Hauptsätze & Carnot", "🌡️ Laws & Carnot"),
+                t("🌍 Energiesystem & Klima", "🌍 Energy system & climate"),
+                t("⏱️ Volllaststunden", "⏱️ Full-load hours"),
+                t("🎯 Quiz", "🎯 Quiz")])
+
+# ==============================================================================================
+# 1  Energie & Leistung
+# ==============================================================================================
+with tabs[0]:
+    c1, c2 = st.columns([1.1, 1])
+    with c1:
+        st.subheader(t("Energie ist Leistung mal Zeit", "Energy is power times time"))
+        st.latex(r"E = P \cdot t \qquad 1\,\text{kWh} = 1\,\text{kW} \cdot 1\,\text{h} = 3{,}6\,\text{MJ}")
+        st.markdown(t(
+            "- **Energie E** – Fähigkeit, Arbeit zu verrichten; Zustandsgröße, im abgeschlossenen System erhalten. "
+            "Einheit J = Ws, in der Energiewirtschaft meist kWh.\n"
+            "- **Leistung P** – Energie pro Zeit, P = dE/dt, Einheit W = J/s. Mechanisch P = F·v, elektrisch P = U·I.\n"
+            "- **Arbeit W** und **Wärme Q** sind *Prozessgrößen*: Energie, die über die Systemgrenze fließt.",
+            "- **Energy E** – the ability to do work; a state variable, conserved in a closed system. "
+            "Unit J = Ws, in the energy industry mostly kWh.\n"
+            "- **Power P** – energy per time, P = dE/dt, unit W = J/s. Mechanical P = F·v, electrical P = U·I.\n"
+            "- **Work W** and **heat Q** are *process quantities*: energy crossing the system boundary."))
+        r = st.columns(3)
+        p_kw = r[0].number_input(t("Leistung (kW)", "Power (kW)"), 0.0, 1e7, 150.0, 10.0, key="gl_p")
+        e_kwh = r[1].number_input(t("Energie (kWh)", "Energy (kWh)"), 0.0, 1e9, 60.0, 5.0, key="gl_e")
+        r[2].metric(t("Dauer t = E / P", "Duration t = E / P"),
+                    f"{e_kwh / p_kw * 60:.0f} min" if p_kw > 0 else "–")
+        st.caption(t("Voreinstellung = Übung: 60 kWh Akku an einer 150-kW-Schnellladesäule (ohne Verluste).",
+                     "Default = exercise: 60 kWh battery at a 150 kW fast charger (without losses)."))
+    with c2:
+        st.subheader(t("Leistung: Größenordnungen", "Power: orders of magnitude"))
+        gr = pd.DataFrame({
+            "Was": [t("menschliches Herz", "human heart"), t("Kühlschrank (Betrieb)", "fridge (running)"),
+                    t("Waschmaschine", "washing machine"), t("ICE 3 (Antrieb)", "ICE 3 (traction)"),
+                    t("Kernkraftwerk", "nuclear plant"), t("Drei-Schluchten-Damm", "Three Gorges Dam"),
+                    t("alle Kraftwerke in DE (2021)", "all power plants in DE (2021)")],
+            "W": [1.5, 140, 2e3, 8e6, 1e9, 18.2e9, 223.3e9]})
+
+        def einh(w):
+            return next(f"{zahl(w / f, 1 if w / f < 10 else 0)} {e}" for f, e in
+                        [(1e9, "GW"), (1e6, "MW"), (1e3, "kW"), (1, "W")] if w >= f)
+
+        fig = go.Figure(go.Bar(y=gr["Was"], x=gr["W"], orientation="h", marker_color="#3b6fb6",
+                               text=[einh(w) for w in gr["W"]], textposition="outside", cliponaxis=False))
+        layout(fig, 360, xaxis=dict(type="log", title=t("Leistung (W, logarithmisch)", "Power (W, log scale)"),
+                                    range=[-0.5, 12.8]), yaxis=dict(autorange="reversed"))
+        st.plotly_chart(fig, width="stretch")
+        st.caption(t("Werte aus den Vorlesungsfolien (u. a. Umweltbundesamt).",
+                     "Values from the lecture slides (incl. German Environment Agency)."))
+
+    st.subheader(t("Einheitenrechner", "Unit converter"))
+    EINHEITEN = {"J": 1, "kJ": 1e3, "MJ": 1e6, "GJ": 1e9, "TJ": 1e12, "PJ": 1e15, "EJ": 1e18,
+                 "Wh": 3600, "kWh": 3.6e6, "MWh": 3.6e9, "GWh": 3.6e12, "TWh": 3.6e15,
+                 "kg SKE": 29.308e6, "t SKE": 29.308e9, "toe": 41.868e9, "kcal": 4186.8,
+                 t("l Heizöl (≈10 kWh)", "l heating oil (≈10 kWh)"): 3.6e7,
+                 t("m³ Erdgas (≈10 kWh)", "m³ natural gas (≈10 kWh)"): 3.6e7}
+    u = st.columns([1, 1, 3])
+    wert = u[0].number_input(t("Wert", "Value"), value=1.0, key="gl_uw", format="%g")
+    von = u[1].selectbox(t("Einheit", "Unit"), list(EINHEITEN), index=list(EINHEITEN).index("PJ"), key="gl_uv")
+    joule = wert * EINHEITEN[von]
+    with u[2]:
+        tab = pd.DataFrame({t("Einheit", "Unit"): list(EINHEITEN),
+                            t("Wert", "Value"): [f"{joule / f:.4g}" for f in EINHEITEN.values()]})
+        st.dataframe(tab.set_index(t("Einheit", "Unit")).T, width="stretch")
+    st.caption(t("1 kg SKE (Steinkohleeinheit) = 29,3 MJ = 8,14 kWh; 1 toe (Tonne Öleinheit) = 41,9 GJ = 11,63 MWh.",
+                 "1 kg SKE (coal equivalent) = 29.3 MJ = 8.14 kWh; 1 toe (tonne of oil equivalent) = 41.9 GJ = 11.63 MWh."))
+
+    st.subheader(t("Übung: Energie oder Leistung?", "Exercise: energy or power?"))
+    ZUORDNUNG = [(t("Akkukapazität eines E-Autos", "Battery capacity of an EV"), 0),
+                 (t("Ladeleistung einer Schnellladesäule", "Charging power of a fast charger"), 1),
+                 (t("Jahresstromverbrauch eines Haushalts", "Annual electricity use of a household"), 0),
+                 (t("Nennleistung einer Windenergieanlage", "Rated power of a wind turbine"), 1),
+                 (t("Heizwert von 1 l Heizöl", "Heating value of 1 l heating oil"), 0),
+                 (t("Anschlusswert eines Wasserkochers", "Rating of a kettle"), 1)]
+    opts = [t("Energie (kWh, J)", "Energy (kWh, J)"), t("Leistung (kW, W)", "Power (kW, W)")]
+    sp = st.columns(3)
+    antworten = [sp[k % 3].radio(text, opts, index=None, key=f"gl_zu{k}") for k, (text, _) in enumerate(ZUORDNUNG)]
+    if all(a is not None for a in antworten):
+        richtig = sum(opts.index(a) == r for a, (_, r) in zip(antworten, ZUORDNUNG))
+        voll = richtig == len(ZUORDNUNG)
+        (st.success if voll else st.warning)(
+            t(f"{richtig} von {len(ZUORDNUNG)} richtig.", f"{richtig} of {len(ZUORDNUNG)} correct.")
+            + ("" if voll else t(" Tipp: Steckt eine Zeit „drin“ (pro Jahr, Kapazität, Heizwert), ist es Energie.",
+                                 " Hint: if time is “inside” (per year, capacity, heating value), it is energy.")))
+
+# ==============================================================================================
+# 2  Wirkungsgradketten
+# ==============================================================================================
+with tabs[1]:
+    st.subheader(t("Von der Primär- zur Nutzenergie", "From primary to useful energy"))
+    st.markdown(t(
+        "**Primärenergie** (Rohöl, Kohle, Uran, Sonnenlicht, Wind) → **Sekundärenergie** (Ölprodukte, erzeugter Strom) "
+        "→ **Endenergie** (Diesel im Tank, Strom im Netz, Pellets im Keller) → **Nutzenergie** (Wärme, Licht, Bewegung). "
+        "Auf jeder Stufe gibt es Umwandlungs- und Transportverluste. Der Gesamtwirkungsgrad ist das **Produkt** der "
+        "Einzelwirkungsgrade:",
+        "**Primary energy** (crude oil, coal, uranium, sunlight, wind) → **secondary energy** (oil products, generated "
+        "electricity) → **final energy** (diesel in the tank, power in the grid, pellets in the basement) → **useful "
+        "energy** (heat, light, motion). Every step has conversion and transport losses. The overall efficiency is the "
+        "**product** of the individual efficiencies:"))
+    st.latex(r"\eta_\text{ges} = \eta_1 \cdot \eta_2 \cdot \ldots \cdot \eta_n \qquad "
+             r"E_\text{ein} = \frac{E_\text{Nutz}}{\eta_\text{ges}}")
+
+    K_MOB = t("Mobilität (je 100 % EE-Strom)", "Mobility (per 100 % RE power)")
+    KETTEN = {
+        K_MOB: {
+            t("Batterie-E-Auto", "Battery EV"): [(t("Netz", "Grid"), 0.95), (t("Batterie", "Battery"), 0.90),
+                                                (t("E-Motor", "E-motor"), 0.85), (t("Mechanik", "Mechanics"), 0.95)],
+            t("Brennstoffzellen-Auto (H₂)", "Fuel-cell car (H₂)"): [
+                (t("Netz", "Grid"), 0.95), (t("Elektrolyse", "Electrolysis"), 0.70),
+                (t("Kompression/Transport", "Compression/transport"), 0.80), (t("Brennstoffzelle", "Fuel cell"), 0.60),
+                (t("E-Motor", "E-motor"), 0.85), (t("Mechanik", "Mechanics"), 0.95)],
+            t("Verbrenner mit E-Fuel (PtL)", "Combustion car with e-fuel (PtL)"): [
+                (t("Netz", "Grid"), 0.95), (t("Elektrolyse", "Electrolysis"), 0.70), (t("PtL-Synthese", "PtL synthesis"), 0.70),
+                ("Transport", 0.95), (t("Verbrennungsmotor", "Combustion engine"), 0.30), (t("Mechanik", "Mechanics"), 0.95)]},
+        t("Übung 1: Wärme aus Erdgas (10 MWh_th)", "Exercise 1: heat from natural gas (10 MWh_th)"): {
+            t("a) Gaskessel", "a) gas boiler"): [(t("Heizkessel", "Boiler"), 1.0)],
+            t("b) GuD + Wärmepumpe", "b) CCGT + heat pump"): [(t("GuD", "CCGT"), 0.60), (t("Wärmepumpe (COP)", "Heat pump (COP)"), 3.0)],
+            t("c) GuD + Heizstab", "c) CCGT + heating rod"): [(t("GuD", "CCGT"), 0.60), (t("Heizstab", "Heating rod"), 1.0)]},
+        t("Übung 2: Wärme aus EE-Strom (10 MWh_th)", "Exercise 2: heat from RE power (10 MWh_th)"): {
+            t("a) Methan → Kessel", "a) methane → boiler"): [(t("Methanisierung", "Methanation"), 0.55), (t("Kessel", "Boiler"), 1.0)],
+            t("b) H₂ → Strom → Wärmepumpe", "b) H₂ → power → heat pump"): [
+                (t("Elektrolyse", "Electrolysis"), 0.65), (t("Rückverstromung", "Re-electrification"), 0.60),
+                (t("Wärmepumpe (COP)", "Heat pump (COP)"), 3.0)],
+            t("c) Methan → Strom → Heizstab", "c) methane → power → heating rod"): [
+                (t("Methanisierung", "Methanation"), 0.55), (t("Rückverstromung", "Re-electrification"), 0.60),
+                (t("Heizstab", "Heating rod"), 1.0)],
+            t("d) Heizstab direkt", "d) heating rod directly"): [(t("Heizstab", "Heating rod"), 1.0)],
+            t("e) Heizstab + Wärmespeicher", "e) heating rod + heat storage"): [(t("Heizstab", "Heating rod"), 1.0),
+                                                                             (t("Wärmespeicher", "Heat storage"), 0.90)]},
+    }
+    wahl = st.segmented_control(t("Beispiel", "Example"), list(KETTEN), default=K_MOB, key="gl_kette") or K_MOB
+    ketten = KETTEN[wahl]
+    mob = wahl == K_MOB
+    with st.expander(t("✏️ Wirkungsgrade anpassen", "✏️ Adjust efficiencies")):
+        angepasst = {}
+        for i_n, (name, schritte) in enumerate(ketten.items()):
+            st.markdown(f"**{name}**")
+            sp = st.columns(6)
+            angepasst[name] = [(s, sp[k].number_input(s, 0.05, 6.0, float(w), 0.05, key=f"gl_k{list(KETTEN).index(wahl)}_{i_n}_{k}"))
+                               for k, (s, w) in enumerate(schritte)]
+    ergebnis = {n: float(np.prod([w for _, w in sch])) for n, sch in angepasst.items()}
+    c1, c2 = st.columns([1.3, 1])
+    with c1:
+        fig = go.Figure()
+        for n, sch in angepasst.items():
+            stufen = np.cumprod([1.0] + [w for _, w in sch]) * 100
+            fig.add_scatter(x=[t("Start", "Start")] + [s for s, _ in sch], y=stufen, mode="lines+markers+text", name=n,
+                            text=[f"{v:.0f} %" for v in stufen], textposition="top center")
+        layout(fig, 420, yaxis_title=t("verbleibende Energie (%)", "remaining energy (%)"),
+               title=t("Was von 100 % übrig bleibt", "What is left of 100 %"))
+        st.plotly_chart(fig, width="stretch")
+    with c2:
+        if mob:
+            bedarf = st.slider(t("Nutzenergie am Rad (kWh/100 km)", "Useful energy at the wheel (kWh/100 km)"),
+                               5.0, 25.0, 12.0, 0.5, key="gl_rad")
+            df = pd.DataFrame({t("Antrieb", "Drive"): list(ergebnis),
+                               t("Gesamtwirkungsgrad", "Overall efficiency"): [f"{v * 100:.0f} %" for v in ergebnis.values()],
+                               t("EE-Strom je 100 km", "RE power per 100 km"): [f"{bedarf / v:.0f} kWh" for v in ergebnis.values()]})
+            st.dataframe(df, hide_index=True, width="stretch")
+            w = list(ergebnis.values())
+            st.info(t(f"Für dieselbe Strecke braucht das E-Fuel-Auto rund **{w[0] / w[2]:.0f}-mal** so viel Wind- und "
+                      "Solarstrom wie das Batterieauto.",
+                      f"For the same distance the e-fuel car needs about **{w[0] / w[2]:.0f} times** as much wind and "
+                      "solar power as the battery car."))
+            st.caption(t("Kette nach Agora Verkehrswende / Agora Energiewende / Frontier Economics (2018).",
+                         "Chain after Agora Verkehrswende / Agora Energiewende / Frontier Economics (2018)."))
+        else:
+            einsatz = {n: 10 / v for n, v in ergebnis.items()}
+            lo, hi = min(einsatz.values()), max(einsatz.values())
+            fig = go.Figure(go.Bar(x=list(einsatz.values()), y=list(einsatz), orientation="h",
+                                   marker_color=["#2e8b57" if v == lo else "#c0392b" if v == hi else "#7f8c8d"
+                                                 for v in einsatz.values()],
+                                   text=[f"{zahl(v, 1)} MWh" for v in einsatz.values()], textposition="outside",
+                                   cliponaxis=False))
+            layout(fig, 420, xaxis=dict(title=t("Einsatz für 10 MWh Wärme (MWh)", "Input for 10 MWh heat (MWh)"),
+                                        range=[0, hi * 1.3]),
+                   yaxis=dict(autorange="reversed"), title=t("Benötigte Erdgas- bzw. Strommenge", "Required gas or power input"))
+            st.plotly_chart(fig, width="stretch")
+            st.caption(t("Wärmepumpen „vervielfachen“ Strom mit Umweltwärme (COP > 1). Jede zusätzliche Umwandlung "
+                         "(Strom → Gas → Strom) kostet dagegen viel Energie.",
+                         "Heat pumps “multiply” electricity with ambient heat (COP > 1). Every additional conversion "
+                         "(power → gas → power) costs a lot of energy."))
+
+# ==============================================================================================
+# 3  Brennstoffe & Heizkosten
+# ==============================================================================================
+with tabs[2]:
+    st.subheader(t("Brennstoffe und ihr Energiewert", "Fuels and their energy value"))
+    st.markdown(t(
+        "**Heizwert** (unterer Heizwert, H_u): Wasser im Abgas bleibt dampfförmig. **Brennwert** (oberer Heizwert, H_o): "
+        "das Wasser kondensiert, seine Verdampfungswärme wird zusätzlich genutzt (Brennwertkessel). Vorsicht bei Einheiten!",
+        "**Lower heating value** (LHV): water in the flue gas stays vapour. **Higher heating value** (HHV): the water "
+        "condenses and its latent heat is also used (condensing boiler). Watch the units!"))
+    BR = pd.DataFrame({
+        t("Brennstoff", "Fuel"): [t("Steinkohle", "Hard coal"), t("Braunkohle", "Lignite"), t("Erdgas", "Natural gas"),
+                                  t("Heizöl", "Heating oil"), t("Holz", "Wood")],
+        t("Dichte (kg/m³)", "Density (kg/m³)"): ["1.280", "1.175", "0,787", "840", "780"],
+        t("Heizwert", "LHV"): ["8,83 kWh/kg", "5,35 kWh/kg", "10 kWh/m³", "11,86 kWh/kg", "4,0 kWh/kg"],
+        t("Brennwert", "HHV"): ["9,17 kWh/kg", "–", "10,9 kWh/m³", "12,61 kWh/kg", "5,0 kWh/kg"],
+        t("CO₂ (kg/kWh Brennstoff)", "CO₂ (kg/kWh fuel)"): ["0,34", "0,37–0,42", "0,20", "0,28", t("0,39 (bilanziell 0)", "0,39 (balance 0)")]})
+    if not de():
+        for c in BR.columns[1:]:
+            BR[c] = BR[c].str.replace(".", "§").str.replace(",", ".").str.replace("§", ",")
+    st.dataframe(BR, hide_index=True, width="stretch")
+    st.caption(t("Quellen laut Folie: HLK 2017 (TU Graz), Quaschning (CO₂-spezifisch).",
+                 "Sources per slide: HLK 2017 (TU Graz), Quaschning (specific CO₂)."))
+
+    st.subheader(t("Woher kommt das CO₂? Ein Blick in die Chemie", "Where does the CO₂ come from? A look at the chemistry"))
+    CHEM = {t("reiner Kohlenstoff (≈ Kohle)", "pure carbon (≈ coal)"): (r"C + O_2 \rightarrow CO_2", 12, 1, 32.8),
+            t("Methan (≈ Erdgas)", "Methane (≈ natural gas)"): (r"CH_4 + 2\,O_2 \rightarrow CO_2 + 2\,H_2O", 16, 1, 50.0),
+            t("Oktan (≈ Benzin)", "Octane (≈ petrol)"): (r"2\,C_8H_{18} + 25\,O_2 \rightarrow 16\,CO_2 + 18\,H_2O", 114, 8, 44.4),
+            t("Wasserstoff", "Hydrogen"): (r"2\,H_2 + O_2 \rightarrow 2\,H_2O", 2, 0, 120.0)}
+    c1, c2 = st.columns([1, 1.3])
+    with c1:
+        stoff = st.radio(t("Brennstoff", "Fuel"), list(CHEM), key="gl_chem")
+        gl, M, nC, hu = CHEM[stoff]
+        st.latex(gl)
+    co2_kg = nC * 44 / M                                       # kg CO2 je kg Brennstoff (je Molekül)
+    hu_kwh = hu / 3.6
+    with c2:
+        m = st.columns(3)
+        m[0].metric(t("CO₂ je kg Brennstoff", "CO₂ per kg fuel"), f"{zahl(co2_kg, 2)} kg")
+        m[1].metric(t("Heizwert", "LHV"), f"{zahl(hu_kwh, 1)} kWh/kg")
+        m[2].metric(t("CO₂ je kWh", "CO₂ per kWh"), f"{zahl(co2_kg / hu_kwh, 3)} kg")
+        st.caption(t("Molmassen: C = 12, H = 1, O = 16 g/mol → CO₂ = 44 g/mol. Je mehr Wasserstoff im Brennstoff, desto "
+                     "mehr Energie kommt aus der Bildung von Wasser statt CO₂ – deshalb ist Erdgas CO₂-ärmer als Kohle.",
+                     "Molar masses: C = 12, H = 1, O = 16 g/mol → CO₂ = 44 g/mol. The more hydrogen in the fuel, the more "
+                     "energy comes from forming water instead of CO₂ – that is why gas emits less CO₂ than coal."))
+
+    st.subheader(t("Übung: Was kostet die Heizung?", "Exercise: what does heating cost?"))
+    st.caption(t("Preise sind Annahmen – recherchiere aktuelle Werte und trage sie ein.",
+                 "Prices are assumptions – look up current values and enter them."))
+    waerme = st.number_input(t("Wärmebedarf (kWh/a)", "Heat demand (kWh/a)"), 1000, 100000, 10000, 1000, key="gl_hw")
+    h = st.columns(4)
+    p_oel = h[0].number_input(t("Heizöl (€/l)", "Heating oil (€/l)"), 0.3, 3.0, 1.05, 0.05, key="gl_poel")
+    p_gas = h[1].number_input(t("Erdgas (ct/kWh)", "Gas (ct/kWh)"), 3.0, 40.0, 11.0, 0.5, key="gl_pgas")
+    p_pel = h[2].number_input(t("Pellets (€/t)", "Pellets (€/t)"), 150, 800, 380, 10, key="gl_ppel")
+    p_str = h[3].number_input(t("Wärmepumpenstrom (ct/kWh)", "Heat-pump power (ct/kWh)"), 10.0, 60.0, 28.0, 0.5, key="gl_pstr")
+    h2 = st.columns(5)
+    eta_oel = h2[0].slider(t("η Ölkessel", "η oil boiler"), 0.7, 1.0, 0.92, 0.01, key="gl_eoel")
+    eta_gas = h2[1].slider(t("η Gaskessel", "η gas boiler"), 0.7, 1.05, 0.95, 0.01, key="gl_egas")
+    eta_pel = h2[2].slider(t("η Pelletkessel", "η pellet boiler"), 0.7, 1.0, 0.90, 0.01, key="gl_epel")
+    jaz = h2[3].slider(t("Jahresarbeitszahl WP", "Heat pump SPF"), 2.0, 5.0, 3.5, 0.1, key="gl_jaz")
+    ef_strom = h2[4].slider(t("CO₂ Strommix (kg/kWh)", "CO₂ power mix (kg/kWh)"), 0.0, 0.8, 0.36, 0.01, key="gl_efstrom",
+                            help=t("Annahme, Größenordnung deutscher Strommix der letzten Jahre.",
+                                   "Assumption, order of magnitude of the German power mix in recent years."))
+    namen = [t("Öl", "Oil"), "Gas", "Pellets", t("Wärmepumpe", "Heat pump")]
+    kosten = [waerme / eta_oel / 10 * p_oel, waerme / eta_gas * p_gas / 100, waerme / eta_pel / 4.8 * p_pel / 1000,
+              waerme / jaz * p_str / 100]
+    co2 = [waerme / eta_oel * 0.28, waerme / eta_gas * 0.20, 0.0, waerme / jaz * ef_strom]
+    mengen = [f"{zahl(waerme / eta_oel / 10)} l", f"{zahl(waerme / eta_gas)} kWh", f"{zahl(waerme / eta_pel / 4.8)} kg",
+              f"{zahl(waerme / jaz)} kWh"]
+    c1, c2 = st.columns(2)
+    for spalte, werte, titel, farbe, einheit in [(c1, kosten, t("Kosten (€/a)", "Cost (€/a)"), "#3b6fb6", "€"),
+                                                 (c2, co2, t("CO₂ (kg/a)", "CO₂ (kg/a)"), "#7f8c8d", "kg")]:
+        fig = go.Figure(go.Bar(x=namen, y=werte, marker_color=farbe, text=[f"{zahl(v)} {einheit}" for v in werte],
+                               textposition="outside", cliponaxis=False))
+        layout(fig, 330, title=titel, yaxis_range=[0, max(werte) * 1.25 + 1])
+        spalte.plotly_chart(fig, width="stretch")
+    st.caption(t("Brennstoffmenge: ", "Fuel amount: ") + " · ".join(f"{a}: {b}" for a, b in zip(namen, mengen)) +
+               t(". Heizöl ≈ 10 kWh/l, Pellets 4,8 kWh/kg; Holz bilanziell CO₂-neutral (ohne Vorketten).",
+                 ". Heating oil ≈ 10 kWh/l, pellets 4.8 kWh/kg; wood counted as CO₂-neutral (without upstream)."))
+
+# ==============================================================================================
+# 4  Hauptsätze & Carnot
+# ==============================================================================================
+with tabs[3]:
+    c1, c2 = st.columns(2)
+    with c1:
+        st.subheader(t("1. Hauptsatz: Energie bleibt erhalten", "1st law: energy is conserved"))
+        st.latex(r"\Delta U = Q - W")
+        st.markdown(t(
+            "Die Gesamtenergie eines isolierten Systems ist konstant. Energie kann nur **umgewandelt**, nicht erzeugt "
+            "oder vernichtet werden. „Energieverbrauch“ heißt also eigentlich: Umwandlung in eine weniger nutzbare Form.",
+            "The total energy of an isolated system is constant. Energy can only be **converted**, not created or "
+            "destroyed. “Energy consumption” therefore really means conversion into a less usable form."))
+    with c2:
+        st.subheader(t("2. Hauptsatz: Die Qualität nimmt ab", "2nd law: quality decreases"))
+        st.latex(r"\Delta S_\text{isoliert} \geq 0")
+        st.markdown(t(
+            "Die Entropie eines isolierten Systems nimmt nie ab. Wärme fließt von selbst nur vom Heißen zum Kalten. "
+            "Daraus folgt: Wärme lässt sich **nie vollständig** in Arbeit umwandeln.",
+            "The entropy of an isolated system never decreases. Heat flows spontaneously only from hot to cold. "
+            "Consequently heat can **never be fully** converted into work."))
+    st.subheader(t("Carnot-Wirkungsgrad: die Obergrenze jeder Wärmekraftmaschine",
+                   "Carnot efficiency: the upper limit of every heat engine"))
+    st.latex(r"\eta < \eta_C = 1 - \frac{T_C}{T_H} \qquad (T \text{ in Kelvin})")
+    c1, c2 = st.columns([1, 2])
+    with c1:
+        th = st.slider(t("obere Temperatur T_H (°C)", "upper temperature T_H (°C)"), 50, 1500, 527, 1, key="gl_th")
+        tc = st.slider(t("untere Temperatur T_C (°C)", "lower temperature T_C (°C)"), -20, 100, 27, 1, key="gl_tc")
+        eta_c = max(0.0, 1 - (tc + 273.15) / (th + 273.15))
+        st.metric("η_C", f"{zahl(eta_c * 100, 1)} %")
+        st.metric(t("Abwärme mindestens", "Waste heat at least"), f"{zahl((1 - eta_c) * 100, 1)} %")
+        st.caption(t("Mehr Wirkungsgrad gibt es nur mit heißerer Wärmezufuhr oder kälterer Wärmesenke (Kühlwasser).",
+                     "Higher efficiency only with hotter heat supply or a colder heat sink (cooling water)."))
+    with c2:
+        T = np.linspace(300, 1800, 200)
+        bsp = pd.DataFrame({"n": [t("Geothermie", "Geothermal"), t("Kernkraftwerk", "Nuclear"), t("Steinkohle", "Hard coal"),
+                                  t("Gasturbine", "Gas turbine")],
+                            "TH": [475, 600, 800, 1400], "lo": [0.10, 0.33, 0.33, 0.35], "hi": [0.10, 0.33, 0.45, 0.42]})
+        bsp["real"] = (bsp["lo"] + bsp["hi"]) / 2
+        fig = go.Figure()
+        fig.add_scatter(x=T, y=np.clip(1 - (tc + 273.15) / T, 0, 1) * 100, name=t("η_C (eingestelltes T_C)", "η_C (selected T_C)"),
+                        line=dict(color="#c0392b", width=3))
+        fig.add_scatter(x=bsp["TH"], y=(1 - 300 / bsp["TH"]) * 100, mode="markers", name=t("η_C bei 300 K", "η_C at 300 K"),
+                        marker=dict(size=10, color="#c0392b", symbol="circle-open"))
+        fig.add_scatter(x=bsp["TH"], y=bsp["real"] * 100, mode="markers+text", text=bsp["n"], textposition="middle right",
+                        name=t("real", "real"), marker=dict(size=11, color="#2c3e50"),
+                        error_y=dict(type="data", symmetric=False, array=(bsp["hi"] - bsp["real"]) * 100,
+                                     arrayminus=(bsp["real"] - bsp["lo"]) * 100))
+        fig.add_vline(x=th + 273.15, line_dash="dash", line_color="grey")
+        layout(fig, 400, xaxis_title="T_H (K)", yaxis=dict(title=t("Wirkungsgrad (%)", "Efficiency (%)"), range=[0, 90]),
+               title=t("Carnot-Grenze und reale Kraftwerke", "Carnot limit and real plants"))
+        st.plotly_chart(fig, width="stretch")
+    st.page_link("seiten/thermisch.py", label=t("Weiter: Dampf-, Gas- und GuD-Kraftwerke im Detail",
+                                                "Next: steam, gas and combined-cycle plants in detail"), icon="🏭")
+
+# ==============================================================================================
+# 5  Energiesystem & Klima
+# ==============================================================================================
+with tabs[4]:
+    st.subheader(t("Woher kommt unsere Energie?", "Where does our energy come from?"))
+    c1, c2, c3 = st.columns(3)
+    FARBEN = {"Öl": "#8e44ad", "Mineralöl": "#8e44ad", "Kohle": "#4d4d4d", "Steinkohle": "#4d4d4d", "Braunkohle": "#7b4a1e",
+              "Gas": "#e67e22", "Erdgas": "#e67e22", "Kernenergie": "#c0392b", "Erneuerbare": "#2e8b57", "Sonstige": "#bdc3c7"}
+    EN = {"Öl": "Oil", "Mineralöl": "Oil", "Kohle": "Coal", "Steinkohle": "Hard coal", "Braunkohle": "Lignite", "Gas": "Gas",
+          "Erdgas": "Natural gas", "Kernenergie": "Nuclear", "Erneuerbare": "Renewables", "Sonstige": "Other"}
+
+    def torte(spalte, daten, titel, quelle):
+        fig = go.Figure(go.Pie(labels=[k if de() else EN[k] for k in daten], values=list(daten.values()), hole=0.45,
+                               marker_colors=[FARBEN[k] for k in daten], sort=False, textinfo="label+percent"))
+        layout(fig, 360, title=titel, showlegend=False)
+        spalte.plotly_chart(fig, width="stretch")
+        spalte.caption(quelle)
+
+    torte(c1, {"Öl": 33.5, "Kohle": 27.7, "Gas": 25.1, "Kernenergie": 5.2, "Erneuerbare": 8.6},
+          t("Primärenergie Welt 2025", "Primary energy world 2025"),
+          t("≈ 166.750 TWh, 86 % fossil. Our World in Data / Energy Institute 2026.",
+            "≈ 166,750 TWh, 86 % fossil. Our World in Data / Energy Institute 2026."))
+    torte(c2, {"Mineralöl": 35.7, "Erdgas": 26.9, "Erneuerbare": 20.6, "Steinkohle": 7.0, "Braunkohle": 7.0, "Sonstige": 2.8},
+          t("Primärenergie Deutschland 2025", "Primary energy Germany 2025"),
+          t("10.553 PJ (≈ 2.931 TWh). AG Energiebilanzen, Schätzung; Kohle je ca. 7 %, Rest gerundet.",
+            "10,553 PJ (≈ 2,931 TWh). AGEB estimate; coal approx. 7 % each, rest rounded."))
+    strom = pd.DataFrame({"q": [t("Wind an Land", "Onshore wind"), "PV", t("Braunkohle", "Lignite"), t("Erdgas", "Natural gas"),
+                                t("Biomasse", "Biomass"), t("Steinkohle", "Hard coal"), t("Wind auf See", "Offshore wind"),
+                                t("Wasserkraft", "Hydro")],
+                          "twh": [106, 71, 67.2, 52.4, 36, 26.7, 26.1, 17.8], "ee": [1, 1, 0, 0, 1, 0, 1, 1]})
+    fig = go.Figure(go.Bar(y=strom["q"], x=strom["twh"], orientation="h",
+                           marker_color=["#2e8b57" if e else "#7f8c8d" for e in strom["ee"]],
+                           text=[zahl(v, 1) for v in strom["twh"]], textposition="outside", cliponaxis=False))
+    layout(fig, 360, yaxis=dict(autorange="reversed"), xaxis=dict(title="TWh", range=[0, 125]),
+           title=t("Nettostromerzeugung DE 2025 (Auswahl)", "Net power generation DE 2025 (selection)"))
+    c3.plotly_chart(fig, width="stretch")
+    c3.caption(t("Energy-Charts (Fraunhofer ISE): EE 55,9 % der öffentlichen Nettostromerzeugung.",
+                 "Energy-Charts (Fraunhofer ISE): RE 55.9 % of public net generation."))
+
+    st.subheader(t("Warum der Blick auf Primärenergie täuscht", "Why looking at primary energy is misleading"))
+    st.markdown(t(
+        "Strom aus Wind und PV hat keinen „Brennstoff“. Wie viel Primärenergie man ihm zurechnet, ist eine **Konvention**: "
+        "Die **Wirkungsgradmethode** (Deutschland, IEA) zählt 1 kWh Windstrom als 1 kWh Primärenergie, Kernenergie aber "
+        "mit 33 % Wirkungsgrad, also 3 kWh. Die **Substitutionsmethode** (z. B. Energy Institute) zählt so viel, wie ein "
+        "fossiles Kraftwerk für denselben Strom gebraucht hätte.",
+        "Power from wind and PV has no “fuel”. How much primary energy is attributed to it is a **convention**: the "
+        "**physical energy content method** (Germany, IEA) counts 1 kWh of wind power as 1 kWh of primary energy, but nuclear "
+        "at 33 % efficiency, i.e. 3 kWh. The **substitution method** (e.g. Energy Institute) counts as much as a fossil "
+        "plant would have needed for the same electricity."))
+    c1, c2 = st.columns([1, 2])
+    with c1:
+        ee_twh = st.slider(t("Wind- und Solarstrom (TWh)", "Wind and solar power (TWh)"), 0, 500, 203, key="gl_ee")
+        eta_ref = st.slider(t("Referenzwirkungsgrad fossil (%)", "Fossil reference efficiency (%)"), 30, 60, 40, key="gl_eref") / 100
+        st.caption(t("Voreinstellung: Wind + PV in DE 2025 (≈ 203 TWh).", "Default: wind + PV in DE 2025 (≈ 203 TWh)."))
+    with c2:
+        fig = go.Figure(go.Bar(x=[t("Wirkungsgradmethode", "Physical content method"), t("Substitutionsmethode", "Substitution method")],
+                               y=[ee_twh, ee_twh / eta_ref], marker_color=["#2e8b57", "#7cc46b"],
+                               text=[f"{zahl(ee_twh)} TWh", f"{zahl(ee_twh / eta_ref)} TWh"], textposition="outside",
+                               cliponaxis=False))
+        layout(fig, 300, yaxis_title=t("angerechnete Primärenergie (TWh)", "attributed primary energy (TWh)"),
+               yaxis_range=[0, max(10, ee_twh / eta_ref * 1.25)])
+        st.plotly_chart(fig, width="stretch")
+    st.info(t("Die Folge: Wenn Wind und PV fossile Kraftwerke ersetzen, sinkt der Primärenergieverbrauch stark – ohne dass "
+              "weniger Strom genutzt wird. Elektrifizierung (Wärmepumpe, E-Auto) verstärkt den Effekt.",
+              "Consequence: when wind and PV replace fossil plants, primary energy use drops sharply – without using less "
+              "electricity. Electrification (heat pump, EV) amplifies the effect."))
+    with st.expander(t("🌡️ Energie und Klima – Kernaussagen aus Kapitel 1", "🌡️ Energy and climate – key points from chapter 1")):
+        st.markdown(t(
+            "- **Erste Energiekrise im 16. Jahrhundert:** Holzmangel in England – gelöst durch Kohle, die aber neue Probleme brachte.\n"
+            "- **Woher kommen die Emissionen?** Größter Anteil: CO₂ aus der Verbrennung fossiler Brennstoffe (Energie, Industrie, "
+            "Verkehr, Gebäude); Methan u. a. aus Landwirtschaft und Gasförderung.\n"
+            "- **Kosten des Nichtstuns:** Laut PIK (Kotz et al., Nature 2024) sind die Klimaschäden etwa sechsmal so groß wie die "
+            "Kosten, die Erwärmung auf 2 °C zu begrenzen.\n"
+            "- **Weitere Probleme fossiler Energie:** Importabhängigkeit und Preisschocks (Gaskrise 2022, Energiekrise 2026 durch "
+            "die Sperrung der Straße von Hormus), Luftverschmutzung.\n"
+            "- **Lösungsansätze:** Kernfusion frühestens in der zweiten Jahrhunderthälfte; Kernspaltung CO₂-arm, aber Unfälle, "
+            "Müll, Proliferation; die Sonne als Quelle für PV, Wind, Wasser und Biomasse.",
+            "- **First energy crisis in the 16th century:** wood shortage in England – solved by coal, which brought new problems.\n"
+            "- **Where do emissions come from?** Largest share: CO₂ from burning fossil fuels (energy, industry, transport, "
+            "buildings); methane e.g. from agriculture and gas production.\n"
+            "- **Cost of inaction:** according to PIK (Kotz et al., Nature 2024) climate damages are about six times the cost of "
+            "limiting warming to 2 °C.\n"
+            "- **Other problems of fossil energy:** import dependence and price shocks (gas crisis 2022, energy crisis 2026 due to "
+            "the closure of the Strait of Hormuz), air pollution.\n"
+            "- **Solutions:** fusion at the earliest in the second half of the century; fission low-carbon but accidents, waste, "
+            "proliferation; the sun as the source for PV, wind, hydro and biomass."))
+
+# ==============================================================================================
+# 6  Volllaststunden
+# ==============================================================================================
+with tabs[5]:
+    st.subheader(t("Volllaststunden und Kapazitätsfaktor", "Full-load hours and capacity factor"))
+    st.latex(r"\text{VLS} = \frac{E_\text{Jahr}}{P_\text{installiert}} \qquad CF = \frac{\text{VLS}}{8760\,\text{h}}")
+    st.markdown(t(
+        "Ein Jahr hat 8760 Stunden. Liefe eine Anlage immer mit voller Leistung, käme sie auf 8760 Volllaststunden (CF = 1). "
+        "4380 h bei voller Leistung oder 8760 h bei halber Leistung ergeben beide CF = 0,5. Übung aus der Vorlesung: "
+        "PV 5 MW und Wind 3 MW – hier mit den deutschlandweiten Profilen 2017 statt renewables.ninja-Daten für Ingolstadt.",
+        "A year has 8760 hours. A plant always running at full power would reach 8760 full-load hours (CF = 1). "
+        "4380 h at full power or 8760 h at half power both give CF = 0.5. Exercise from the lecture: PV 5 MW and wind 3 MW – "
+        "here with Germany-wide profiles of 2017 instead of renewables.ninja data for Ingolstadt."))
+    prof = profile()
+    c1, c2 = st.columns([1, 2.5])
+    with c1:
+        p_pv = st.number_input("PV (MW)", 0.0, 1000.0, 5.0, 0.5, key="gl_ppv")
+        p_wi = st.number_input(t("Wind an Land (MW)", "Onshore wind (MW)"), 0.0, 1000.0, 3.0, 0.5, key="gl_pwi")
+        zeige_last = st.checkbox(t("Lastdauerlinie DE zum Vergleich (normiert)", "German load duration curve (normalised)"),
+                                 key="gl_last")
+    SUM = t("Summe", "Sum")
+    reihen = {"PV": (p_pv, p_pv * prof["cf_pv"].to_numpy()), "Wind": (p_wi, p_wi * prof["cf_wind_on"].to_numpy())}
+    reihen[SUM] = (p_pv + p_wi, reihen["PV"][1] + reihen["Wind"][1])
+    kenn = pd.DataFrame({k: {t("Volllaststunden (h)", "Full-load hours (h)"): v.sum() / p if p > 0 else np.nan,
+                             "CF": v.sum() / p / 8760 if p > 0 else np.nan,
+                             t("Jahresenergie (MWh)", "Annual energy (MWh)"): v.sum(),
+                             "Max (MW)": v.max(), t("Mittel (MW)", "Mean (MW)"): v.mean(), "Min (MW)": v.min()}
+                         for k, (p, v) in reihen.items()})
+    with c1:
+        st.dataframe(kenn.style.format("{:,.2f}"), width="stretch")
+    farbe = {"PV": "#f2b705", "Wind": "#4fb3e8", SUM: "#2c3e50"}
+    with c2:
+        fig = go.Figure()
+        x = np.arange(1, 8761)
+        for k, (_, v) in reihen.items():
+            fig.add_scatter(x=x, y=np.sort(v)[::-1], name=k, line=dict(color=farbe[k], width=2.5))
+        if zeige_last:
+            last = np.sort(prof["last_mw"].to_numpy())[::-1]
+            fig.add_scatter(x=x, y=last / last.max() * (p_pv + p_wi), name=t("Last (normiert)", "Load (normalised)"),
+                            line=dict(color="grey", dash="dot"))
+        layout(fig, 420, xaxis_title=t("Stunden des Jahres (sortiert)", "Hours of the year (sorted)"), yaxis_title="MW",
+               title=t("Jahresdauerlinien der Erzeugung", "Annual duration curves of generation"))
+        st.plotly_chart(fig, width="stretch")
+    monat = pd.DataFrame({k: v for k, (_, v) in reihen.items() if k != SUM}, index=prof["zeit"]).resample("MS").sum()
+    fig = go.Figure()
+    for k in monat:
+        fig.add_bar(x=monat.index.strftime("%m/%Y"), y=monat[k], name=k, marker_color=farbe[k])
+    layout(fig, 300, barmode="stack", yaxis_title="MWh",
+           title=t("Monatliche Erzeugung – PV und Wind ergänzen sich über das Jahr",
+                   "Monthly generation – PV and wind complement each other over the year"))
+    st.plotly_chart(fig, width="stretch")
+
+# ==============================================================================================
+# 7  Quiz
+# ==============================================================================================
+with tabs[6]:
+    st.page_link("seiten/quiz.py", label=t("Zum Live-Quiz und allen Fragen", "To the live quiz and all questions"), icon="🎯")
+    selbsttest(["grundlagen"], key="g_quiz")
