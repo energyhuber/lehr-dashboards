@@ -148,6 +148,8 @@ def reiter():
                      "One-sided: if the market value exceeds the reference value there is no premium, but the operator keeps the "
                      "higher market revenue (as in 2022). In hours with negative prices new plants receive no premium."))
 
+    eigene_anlage()
+
     with st.expander(t("Wer bezahlt? Von der EEG-Umlage zum Bundeshaushalt", "Who pays? From the EEG levy to the federal budget")):
         c1, c2 = st.columns([1.3, 1])
         fig = go.Figure(go.Bar(x=UMLAGE["Jahr"], y=UMLAGE["ct/kWh"], marker_color="#8e44ad",
@@ -207,7 +209,7 @@ def reiter():
         m[1].metric(t("Marktprämie / Jahr", "Premium / year"), f"{_zahl(foerd.sum() / 1e3)} T€")
         m[2].metric(t("Prämie je MWh", "Premium per MWh"), f"{_zahl(foerd.sum() / e_ges, 1)} €")
         m[3].metric(t("Gesamterlös je MWh", "Total revenue per MWh"), f"{_zahl((foerd.sum() + markt.sum()) / e_ges, 1)} €")
-    st.caption(t("Die Prämie wird je MWh als Differenz aus anzulegendem Wert und Marktwert der Technologie gezahlt – unabhängig "
+    st.caption(t("Vereinfacht auf Monats- bzw. Jahresbasis: Marktwert und Wertfaktor stehen hier für den Durchschnitt der Technologie. Die Prämie wird je MWh als Differenz aus anzulegendem Wert und Marktwert der Technologie gezahlt – unabhängig "
                  "davon, zu welchem Preis der Betreiber tatsächlich verkauft. Wer besser als der Durchschnitt vermarktet "
                  "(z. B. flexible Biogasanlagen), verdient mehr.",
                  "The premium is paid per MWh as the difference between reference value and the technology's market value – "
@@ -283,3 +285,168 @@ def reiter():
               "Try: lower the wholesale price to 50 €/MWh (more support need) or raise it to 130 €/MWh (less). From around 2030 the "
               "expensive old solar plants drop out – the need then falls markedly if new plants stay cheap. With two-sided "
               "contracts for difference money flows back at high prices (negative bars)."))
+
+
+# ================================================================================================ Meine Anlage
+STUNDEN = np.arange(24)
+PREIS_TAG = np.array([70, 65, 62, 60, 62, 70, 85, 90, 70, 45, 25, 10, 0, 5, 20, 40, 65, 95, 120, 130, 115, 100, 90, 80], float)
+# Korrekturfaktor Wind an Land nach Standortgüte (Referenzertragsmodell, EEG 2023)
+GUETE = {50: 1.55, 60: 1.42, 70: 1.29, 80: 1.16, 90: 1.07, 100: 1.00, 110: 0.94, 120: 0.89, 130: 0.85, 140: 0.81, 150: 0.79}
+
+
+def _glocke(mitte, breite):
+    return np.exp(-0.5 * ((STUNDEN - mitte) / breite) ** 2)
+
+
+def _profile(tech, variante):
+    """Normierte Profile (Summe = 1): Durchschnitt aller Anlagen in DE und die eigene Anlage."""
+    if tech == "pv":
+        schnitt = _glocke(13, 2.6)
+        schnitt[(STUNDEN < 6) | (STUNDEN > 20)] = 0
+        if variante == 1:                                    # Ost-West: zwei flachere Buckel, ≈ 10 % weniger Energie
+            eigen = 0.9 * (_glocke(10.5, 2.2) + _glocke(15.5, 2.2))
+            eigen[(STUNDEN < 6) | (STUNDEN > 20)] = 0
+            eigen = eigen / eigen.sum() * 0.9
+        elif variante == 2:                                  # Süd + Batterie: 40 % der Mittagsspitze in den Abend
+            eigen = schnitt / schnitt.sum()
+            mittag = (STUNDEN >= 11) & (STUNDEN <= 15)
+            verschoben = eigen[mittag].sum() * 0.4
+            eigen = eigen.copy()
+            eigen[mittag] *= 0.6
+            abend = (STUNDEN >= 18) & (STUNDEN <= 21)
+            eigen[abend] += verschoben * 0.9 / abend.sum()   # 10 % Speicherverluste
+        else:
+            eigen = schnitt / schnitt.sum()
+    else:
+        schnitt = 1.0 + 0.25 * np.cos((STUNDEN - 2) / 24 * 2 * np.pi)   # nachts etwas mehr Wind
+        if variante == 1:
+            eigen = _glocke(13, 3.5) + 0.2
+        elif variante == 2:
+            eigen = _glocke(20, 3.0) + 0.2
+        else:
+            eigen = schnitt.copy()
+        eigen = eigen / eigen.sum()
+    return schnitt / schnitt.sum(), eigen
+
+
+def eigene_anlage():
+    st.subheader(t("Wie viel bekommt **meine** Anlage? Anzulegender Wert und Marktprämie genau",
+                   "How much does **my** plant get? Reference value and market premium in detail"))
+    st.markdown(t(
+        "Wichtig ist die Trennung: Der **anzulegende Wert** gehört zur **eigenen Anlage** (eigenes Gebot, bei Wind zusätzlich "
+        "der Standort). Der **Marktwert**, von dem er abgezogen wird, ist dagegen der **Durchschnitt aller Anlagen** derselben "
+        "Technologie in Deutschland. Die Prämie wird für jede **selbst eingespeiste** kWh gezahlt – den Strom verkauft der "
+        "Betreiber aber zu den Preisen **seiner** Einspeisestunden. Am Beispieltag:",
+        "The key is the separation: the **reference value** belongs to **your own plant** (your own bid, for wind also the "
+        "site). The **market value** it is compared with, however, is the **average of all plants** of that technology in "
+        "Germany. The premium is paid for every kWh **you feed in** – but you sell the power at the prices of **your** "
+        "feed-in hours. On an example day:"))
+    TECH = {t("☀️ PV", "☀️ PV"): "pv", t("🌬️ Wind an Land", "🌬️ Onshore wind"): "wind"}
+    VAR = {"pv": [t("Süd (wie der Durchschnitt)", "South (like the average)"), t("Ost-West", "East-west"),
+                  t("Süd + Batterie (Mittag → Abend)", "South + battery (noon → evening)")],
+           "wind": [t("wie der Durchschnitt", "like the average"), t("weht vor allem mittags", "blows mostly at noon"),
+                    t("weht vor allem abends", "blows mostly in the evening")]}
+    c1, c2 = st.columns([1, 2])
+    with c1:
+        tw = st.segmented_control(t("Technologie", "Technology"), list(TECH), default=list(TECH)[0], key="eeg_e_tech") or list(TECH)[0]
+        k = TECH[tw]
+        var = st.radio(t("Einspeiseprofil meiner Anlage", "Feed-in profile of my plant"), VAR[k], key=f"eeg_e_var_{k}")
+        vi = VAR[k].index(var)
+        gebot = st.number_input(t("Mein Zuschlagswert (ct/kWh)", "My award value (ct/kWh)"), 2.0, 12.0, 4.7 if k == "pv" else 6.9, 0.1,
+                                key=f"eeg_e_geb_{k}")
+        if k == "wind":
+            guete = st.select_slider(t("Standortgüte (% des Referenzstandorts)", "Site quality (% of reference site)"),
+                                     list(GUETE), value=80, key="eeg_e_guete",
+                                     help=t("Referenzertragsmodell: Schwächere Standorte bekommen einen höheren anzulegenden Wert, "
+                                            "damit Wind nicht nur an der Küste gebaut wird.",
+                                            "Reference yield model: weaker sites get a higher reference value so that wind is "
+                                            "not only built on the coast."))
+            kf = GUETE[guete]
+        else:
+            kf = 1.0
+        mittag = st.slider(t("Mittagspreise verschieben (€/MWh)", "Shift noon prices (€/MWh)"), -60, 40, 0, 5, key="eeg_e_mittag",
+                           help=t("Viel PV im Netz drückt die Mittagspreise, bis ins Negative.", "Lots of PV pushes noon prices down, even below zero."))
+        mwh = st.number_input(t("Meine Einspeisung an diesem Tag (MWh)", "My feed-in on this day (MWh)"), 1.0, 500.0, 50.0, 5.0, key=f"eeg_e_mwh_{k}")
+    preis = PREIS_TAG.copy()
+    preis[10:16] += mittag
+    schnitt, eigen = _profile(k, vi)
+    aw = gebot * 10 * kf                                            # €/MWh, gehört zur Anlage
+    mw_tech = float((preis * schnitt).sum())                        # €/MWh, Durchschnitt aller Anlagen
+    praemie = max(aw - mw_tech, 0.0)
+    e_std = eigen / eigen.sum() * mwh                               # MWh je Stunde, eigene Anlage
+    ohne = preis < 0                                                # keine Prämie bei negativen Preisen
+    markt_eigen = float((preis * e_std).sum())                      # € aus eigenem Verkauf
+    praemie_eigen = praemie * float(e_std[~ohne].sum())
+    mw_eigen = markt_eigen / e_std.sum()
+    with c2:
+        fig = go.Figure()
+        fig.add_bar(x=STUNDEN, y=preis, name=t("Börsenpreis (€/MWh)", "Wholesale price (€/MWh)"),
+                    marker_color=["#c0392b" if p < 0 else "#bdc3c7" for p in preis])
+        fig.add_scatter(x=STUNDEN, y=schnitt / schnitt.max(), yaxis="y2", name=t("Durchschnitt aller Anlagen", "Average of all plants"),
+                        line=dict(color="#2c3e50", dash="dot", width=2))
+        fig.add_scatter(x=STUNDEN, y=e_std / (schnitt / schnitt.sum() * mwh).max(), yaxis="y2", name=t("meine Anlage", "my plant"),
+                        line=dict(color=FARBE[k] if k == "wind" else "#e67e22", width=3), fill="tozeroy",
+                        fillcolor="rgba(230,126,34,.15)" if k == "pv" else "rgba(52,152,219,.15)")
+        fig.add_hline(y=mw_tech, line_dash="dash", line_color="#2c3e50",
+                      annotation_text=t(f"Marktwert (alle): {_zahl(mw_tech)} €/MWh", f"Market value (all): {_zahl(mw_tech)} €/MWh"),
+                      annotation_position="bottom left")
+        _layout(fig, 330, yaxis=dict(title="€/MWh"), yaxis2=dict(title=t("Einspeisung (relativ)", "Feed-in (relative)"), overlaying="y",
+                side="right", range=[0, 1.6], showgrid=False), xaxis=dict(title=t("Stunde", "Hour"), dtick=3),
+                title=t("Beispieltag: Preise und Einspeisung", "Example day: prices and feed-in"))
+        st.plotly_chart(fig, width="stretch")
+
+    st.markdown(t("**Schritt für Schritt** (je MWh)", "**Step by step** (per MWh)"))
+    z1, z2 = st.columns(2), st.columns(2)
+    s = [z1[0], z1[1], z2[0], z2[1]]
+    s[0].metric(t("① Anzulegender Wert – meine Anlage", "① Reference value – my plant"), f"{_zahl(aw, 1)} €/MWh")
+    s[0].caption(t(f"Gebot {_zahl(gebot, 2)} ct/kWh × Korrekturfaktor {_zahl(kf, 2)}", f"bid {_zahl(gebot, 2)} ct/kWh × correction {_zahl(kf, 2)}")
+                 if k == "wind" else t("= mein Zuschlagswert aus der Ausschreibung", "= my award value from the auction"))
+    s[1].metric(t("② Marktwert – alle Anlagen", "② Market value – all plants"), f"{_zahl(mw_tech, 1)} €/MWh")
+    s[1].caption(t("Börsenpreis gewichtet mit der Einspeisung aller Anlagen – für alle gleich",
+                   "price weighted with the feed-in of all plants – the same for everyone"))
+    s[2].metric(t("③ Prämie je MWh = ① − ②", "③ Premium per MWh = ① − ②"), f"{_zahl(praemie, 1)} €/MWh")
+    s[2].caption(t("für jede selbst eingespeiste MWh, außer bei negativen Preisen",
+                   "for every MWh fed in, except at negative prices"))
+    s[3].metric(t("④ Mein Verkaufserlös je MWh", "④ My sales revenue per MWh"), f"{_zahl(mw_eigen, 1)} €/MWh",
+                t(f"{_zahl(mw_eigen - mw_tech, 1)} € gegenüber Durchschnitt", f"{_zahl(mw_eigen - mw_tech, 1)} € vs. average"))
+    s[3].caption(t("Börsenpreise meiner eigenen Einspeisestunden", "prices of my own feed-in hours"))
+
+    d1, d2 = st.columns([1.3, 1])
+    with d1:
+        schnitt_e = schnitt * mwh
+        markt_schnitt = float((preis * schnitt_e).sum())
+        praemie_schnitt = praemie * float(schnitt_e[~ohne].sum())
+        fig = go.Figure()
+        x = [t("Durchschnittsanlage", "Average plant"), t("meine Anlage", "my plant")]
+        fig.add_bar(x=x, y=[markt_schnitt / mwh, markt_eigen / mwh], name=t("Verkauf an der Börse", "Sale on the exchange"), marker_color="#7f8c8d")
+        fig.add_bar(x=x, y=[praemie_schnitt / mwh, praemie_eigen / mwh], name=t("Marktprämie", "Market premium"), marker_color="#e67e22")
+        fig.add_hline(y=aw, line_dash="dash", line_color="#2c3e50", annotation_text=t("anzulegender Wert", "reference value"),
+                      annotation_position="top left")
+        ges = (markt_eigen + praemie_eigen) / mwh
+        _layout(fig, 330, barmode="relative", yaxis_title="€/MWh",
+                title=t(f"⑤ Mein Gesamterlös: {_zahl(ges, 1)} €/MWh", f"⑤ My total revenue: {_zahl(ges, 1)} €/MWh"))
+        st.plotly_chart(fig, width="stretch")
+    with d2:
+        st.metric(t("Mein Erlös an diesem Tag", "My revenue on this day"), f"{_zahl(markt_eigen + praemie_eigen)} €",
+                  t(f"davon Prämie {_zahl(praemie_eigen)} €", f"of which premium {_zahl(praemie_eigen)} €"), delta_color="off")
+        n_neg = int(ohne.sum())
+        if n_neg:
+            st.warning(t(f"{n_neg} Stunden mit negativen Preisen: Dafür gibt es keine Prämie, und wer einspeist, zahlt sogar drauf. "
+                         f"Hier entgehen meiner Anlage {_zahl(praemie * float(e_std[ohne].sum()))} € Prämie.",
+                         f"{n_neg} hours with negative prices: no premium for them, and feeding in even costs money. "
+                         f"My plant misses {_zahl(praemie * float(e_std[ohne].sum()))} € of premium here."))
+        st.markdown(t(
+            "**Merke:**\n"
+            "- Die Prämie gleicht nur den **Durchschnitt** aus. Liegt meine Einspeisung in teuren Stunden (Ost-West, Batterie, "
+            "Wind am Abend), verdiene ich **mehr** als den anzulegenden Wert, sonst **weniger**.\n"
+            "- Das ist gewollt: So lohnt es sich, **systemdienlich** einzuspeisen, obwohl die Prämie fest kalkulierbar bleibt.\n"
+            "- Bei Wind hängt der anzulegende Wert über den **Korrekturfaktor** auch vom Standort ab.",
+            "**Remember:**\n"
+            "- The premium only compensates the **average**. If my feed-in falls in expensive hours (east-west, battery, wind in "
+            "the evening), I earn **more** than the reference value, otherwise **less**.\n"
+            "- That is intended: it pays to feed in in a **system-friendly** way while the premium stays predictable.\n"
+            "- For wind the reference value also depends on the site via the **correction factor**."))
+    st.caption(t("In der Abrechnung ist der Marktwert ein Monats- oder Jahresmittel über alle Anlagen der Technologie; hier "
+                 "vereinfacht ein einzelner Tag. Korrekturfaktoren nach dem Referenzertragsmodell des EEG 2023.",
+                 "In settlement the market value is a monthly or annual average over all plants of the technology; here simplified "
+                 "to a single day. Correction factors according to the reference yield model of EEG 2023."))
