@@ -10,6 +10,7 @@ import streamlit as st
 
 from kurs import de, t
 from quiz import selbsttest
+from eeg import reiter as eeg_reiter
 from oeko import PARK, PREISE_MARKT, dispatch, marktwert, merit_order, profile_laden
 
 
@@ -163,6 +164,7 @@ tabs = st.tabs([t("🛒 Angebot & Nachfrage", "🛒 Supply & demand"),
                 t("📶 Merit Order", "📶 Merit order"),
                 t("📅 Dispatch-Simulation", "📅 Dispatch simulation"),
                 t("📉 Marktwert von Wind & PV", "📉 Market value of wind & PV"),
+                t("💶 EEG-Förderung", "💶 EEG support"),
                 t("🗓️ Marktdesign & Quiz", "🗓️ Market design & quiz")])
 
 # ==============================================================================================
@@ -748,9 +750,15 @@ with tabs[4]:
             "exports; east-west PV orientation; mixing wind and PV."))
 
 # ==============================================================================================
-# 6  Marktdesign & Quiz
+# 6  EEG-Förderung
 # ==============================================================================================
 with tabs[5]:
+    eeg_reiter()
+
+# ==============================================================================================
+# 7  Marktdesign & Quiz
+# ==============================================================================================
+with tabs[6]:
     st.subheader(t("Vom Terminmarkt bis zur Regelenergie", "From futures to balancing"))
     fig = go.Figure()
     maerkte = [
