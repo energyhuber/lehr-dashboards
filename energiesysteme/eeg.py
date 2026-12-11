@@ -369,12 +369,13 @@ def eigene_anlage():
                   t("Süd + Batterie (Mittag → Abend)", "South + battery (noon → evening)")],
            "wind": [t("wie der Durchschnitt", "like the average"), t("weht vor allem mittags", "blows mostly at noon"),
                     t("weht vor allem abends", "blows mostly in the evening")]}
-    c1, c2 = st.columns([1, 2])
-    with c1:
+    q1, q2, q3 = st.columns([1.1, 1.2, 1])
+    with q1:
         tw = st.segmented_control(t("Technologie", "Technology"), list(TECH), default=list(TECH)[0], key="eeg_e_tech") or list(TECH)[0]
         k = TECH[tw]
         var = st.radio(t("Einspeiseprofil meiner Anlage", "Feed-in profile of my plant"), VAR[k], key=f"eeg_e_var_{k}")
         vi = VAR[k].index(var)
+    with q2:
         gebot = st.number_input(t("Mein Zuschlagswert (ct/kWh)", "My award value (ct/kWh)"), 2.0, 12.0, 4.7 if k == "pv" else 6.9, 0.1,
                                 key=f"eeg_e_geb_{k}")
         if k == "wind":
@@ -387,9 +388,11 @@ def eigene_anlage():
             kf = GUETE[guete]
         else:
             kf = 1.0
+    with q3:
         mittag = st.slider(t("Mittagspreise verschieben (€/MWh)", "Shift noon prices (€/MWh)"), -60, 40, 0, 5, key="eeg_e_mittag",
                            help=t("Viel PV im Netz drückt die Mittagspreise, bis ins Negative.", "Lots of PV pushes noon prices down, even below zero."))
         mwh = st.number_input(t("Meine Einspeisung an diesem Tag (MWh)", "My feed-in on this day (MWh)"), 1.0, 500.0, 50.0, 5.0, key=f"eeg_e_mwh_{k}")
+    c2 = st.container()
     preis = PREIS_TAG.copy()
     preis[10:16] += mittag
     schnitt, eigen = _profile(k, vi)
@@ -410,13 +413,19 @@ def eigene_anlage():
         fig.add_scatter(x=STUNDEN, y=e_std / (schnitt / schnitt.sum() * mwh).max(), yaxis="y2", name=t("meine Anlage", "my plant"),
                         line=dict(color=FARBE[k] if k == "wind" else "#e67e22", width=3), fill="tozeroy",
                         fillcolor="rgba(230,126,34,.15)" if k == "pv" else "rgba(52,152,219,.15)")
-        fig.add_hline(y=mw_tech, line_dash="dash", line_color="#2c3e50",
-                      annotation_text=t(f"Marktwert (alle): {_zahl(mw_tech)} €/MWh", f"Market value (all): {_zahl(mw_tech)} €/MWh"),
-                      annotation_position="bottom left")
         _layout(fig, 330, yaxis=dict(title="€/MWh"), yaxis2=dict(title=t("Einspeisung (relativ)", "Feed-in (relative)"), overlaying="y",
                 side="right", range=[0, 1.6], showgrid=False), xaxis=dict(title=t("Stunde", "Hour"), dtick=3),
                 title=t("Beispieltag: Preise und Einspeisung", "Example day: prices and feed-in"))
-        st.plotly_chart(fig, width="stretch")
+        h1, h2 = st.columns([2.6, 1])
+        h1.plotly_chart(fig, width="stretch")
+        farbe_eigen = FARBE[k] if k == "wind" else "#e67e22"
+        fb = go.Figure(go.Bar(x=[t("alle<br>Anlagen", "all<br>plants"), t("meine<br>Anlage", "my<br>plant")], y=[mw_tech, mw_eigen],
+                              marker_color=["#2c3e50", farbe_eigen], text=[f"{_zahl(mw_tech, 1)}", f"{_zahl(mw_eigen, 1)}"],
+                              textposition="outside", cliponaxis=False))
+        lo = min(0.0, mw_tech, mw_eigen) * 1.25
+        _layout(fb, 330, showlegend=False, yaxis=dict(title="€/MWh", range=[lo, max(mw_tech, mw_eigen, 1) * 1.25]),
+                title=t("Marktwert", "Market value"), xaxis=dict(tickangle=0))
+        h2.plotly_chart(fb, width="stretch")
 
     st.markdown(t("**Schritt für Schritt** (je MWh)", "**Step by step** (per MWh)"))
     z1, z2 = st.columns(2), st.columns(2)
