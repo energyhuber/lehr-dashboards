@@ -11,8 +11,8 @@ from schemata import dampfkraftwerk, gasturbine, legende, zeige as schema
 
 
 def layout(fig, hoehe=400, **kw):
-    fig.update_layout(height=hoehe, margin=dict(l=10, r=10, t=40, b=10),
-                      legend=dict(orientation="h", y=-0.2), **kw)
+    fig.update_layout(height=hoehe, margin=dict(l=10, r=10, t=40, b=10), legend=dict(orientation="h", y=-0.2))
+    fig.update_layout(**kw)
     return fig
 
 

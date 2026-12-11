@@ -12,11 +12,12 @@ import streamlit.components.v1 as components
 from kurs import de, t
 from oeko import profile_laden
 from quiz import selbsttest
+from schemata import carnot_ts, waermemaschine, zeige as schema
 
 
 def layout(fig, hoehe=400, **kw):
-    fig.update_layout(height=hoehe, margin=dict(l=10, r=10, t=40, b=10),
-                      legend=dict(orientation="h", y=-0.2), **kw)
+    fig.update_layout(height=hoehe, margin=dict(l=10, r=10, t=40, b=10), legend=dict(orientation="h", y=-0.2))
+    fig.update_layout(**kw)
     return fig
 
 
@@ -53,23 +54,23 @@ def profile():
 
 st.title(t("📐 Grundlagen", "📐 Fundamentals"))
 st.markdown(t(
-    "Energie und Leistung, Einheiten, die Kette von der Primär- zur Nutzenergie, die Grenzen der Umwandlung "
-    "(Hauptsätze, Carnot) und ein Blick auf das Energiesystem heute – die Basis für alle weiteren Abschnitte.",
-    "Energy and power, units, the chain from primary to useful energy, the limits of conversion (laws of "
-    "thermodynamics, Carnot) and a look at today's energy system – the basis for all other sections."))
+    "Warum wir das Energiesystem umbauen (Klima, fossile Energie), dann Energie und Leistung, die Kette von der Primär- "
+    "zur Nutzenergie und die Grenzen der Umwandlung (Hauptsätze, Carnot) – die Basis für alle weiteren Abschnitte.",
+    "Why we are rebuilding the energy system (climate, fossil energy), then energy and power, the chain from primary "
+    "to useful energy and the limits of conversion (laws of thermodynamics, Carnot) – the basis for all other sections."))
 
-tabs = st.tabs([t("⚡ Energie & Leistung", "⚡ Energy & power"),
+tabs = st.tabs([t("🌍 Energie & Klima", "🌍 Energy & climate"),
+                t("⚡ Energie & Leistung", "⚡ Energy & power"),
                 t("🔗 Wirkungsgradketten", "🔗 Efficiency chains"),
                 t("🔥 Brennstoffe & Heizkosten", "🔥 Fuels & heating cost"),
                 t("🌡️ Hauptsätze & Carnot", "🌡️ Laws & Carnot"),
-                t("🌍 Energiesystem & Klima", "🌍 Energy system & climate"),
                 t("⏱️ Volllaststunden", "⏱️ Full-load hours"),
                 t("🎯 Quiz", "🎯 Quiz")])
 
 # ==============================================================================================
 # 1  Energie & Leistung
 # ==============================================================================================
-with tabs[0]:
+with tabs[1]:
     c1, c2 = st.columns([1.1, 1])
     with c1:
         st.subheader(t("Energie ist Leistung mal Zeit", "Energy is power times time"))
@@ -182,7 +183,7 @@ with tabs[0]:
 # ==============================================================================================
 # 2  Wirkungsgradketten
 # ==============================================================================================
-with tabs[1]:
+with tabs[2]:
     st.subheader(t("Von der Primär- zur Nutzenergie", "From primary to useful energy"))
     st.markdown(t(
         "**Primärenergie** (Rohöl, Kohle, Uran, Sonnenlicht, Wind) → **Sekundärenergie** (Ölprodukte, erzeugter Strom) "
@@ -313,7 +314,7 @@ with tabs[1]:
 # ==============================================================================================
 # 3  Brennstoffe & Heizkosten
 # ==============================================================================================
-with tabs[2]:
+with tabs[3]:
     st.subheader(t("Brennstoffe und ihr Energiewert", "Fuels and their energy value"))
     st.markdown(t(
         "**Heizwert** (unterer Heizwert, H_u): Wasser im Abgas bleibt dampfförmig. **Brennwert** (oberer Heizwert, H_o): "
@@ -393,24 +394,60 @@ with tabs[2]:
 # ==============================================================================================
 # 4  Hauptsätze & Carnot
 # ==============================================================================================
-with tabs[3]:
+with tabs[4]:
+    st.markdown(t(
+        "Zwei Naturgesetze legen fest, was bei jeder Energieumwandlung möglich ist: Der **1. Hauptsatz** sagt, wie viel "
+        "Energie da ist, der **2. Hauptsatz**, wie viel davon man noch **nutzen** kann.",
+        "Two laws of nature determine what is possible in any energy conversion: the **1st law** says how much energy "
+        "there is, the **2nd law** how much of it can still be **used**."))
     c1, c2 = st.columns(2)
     with c1:
         st.subheader(t("1. Hauptsatz: Energie bleibt erhalten", "1st law: energy is conserved"))
-        st.latex(r"\Delta U = Q - W")
+        st.latex(r"\Delta U = Q - W \qquad \sum E_\text{rein} = \sum E_\text{raus}")
         st.markdown(t(
-            "Die Gesamtenergie eines isolierten Systems ist konstant. Energie kann nur **umgewandelt**, nicht erzeugt "
-            "oder vernichtet werden. „Energieverbrauch“ heißt also eigentlich: Umwandlung in eine weniger nutzbare Form.",
-            "The total energy of an isolated system is constant. Energy can only be **converted**, not created or "
-            "destroyed. “Energy consumption” therefore really means conversion into a less usable form."))
+            "- Energie kann nur **umgewandelt**, nicht erzeugt oder vernichtet werden.\n"
+            "- „Energieverbrauch“ heißt eigentlich: Umwandlung in eine weniger nutzbare Form, am Ende Umgebungswärme.\n"
+            "- Folge für jede Anlage: **Energiebilanz** – was hineingeht, kommt auch heraus, als Nutzen oder als Verlust.\n"
+            "- Eine Maschine, die mehr Energie abgibt, als sie aufnimmt (Perpetuum mobile 1. Art), ist unmöglich.",
+            "- Energy can only be **converted**, not created or destroyed.\n"
+            "- “Energy consumption” really means conversion into a less usable form, finally ambient heat.\n"
+            "- Consequence for every plant: **energy balance** – what goes in comes out, as benefit or as loss.\n"
+            "- A machine that releases more energy than it takes in (perpetual motion of the 1st kind) is impossible."))
+        zu = st.slider(t("Beispiel Kohlekraftwerk: Brennstoff (MW)", "Example coal plant: fuel (MW)"), 500, 3000, 1000, 100, key="gl_bil")
+        fig = go.Figure(go.Sankey(node=dict(label=[t("Brennstoff", "Fuel"), t("Kraftwerk", "Plant"), t("Strom", "Power"),
+                                                    t("Abwärme Kühlturm", "Waste heat cooling tower"), t("Abgas/sonstige", "Flue gas/other")],
+                                             color=["#4d4d4d", "#7f8c8d", "#f1c40f", "#3498db", "#bdc3c7"], pad=18),
+                                  link=dict(source=[0, 1, 1, 1], target=[1, 2, 3, 4],
+                                            value=[zu, zu * .42, zu * .48, zu * .10],
+                                            color=["rgba(77,77,77,.35)", "rgba(241,196,15,.5)", "rgba(52,152,219,.4)", "rgba(189,195,199,.5)"])))
+        layout(fig, 250, title=t("Energiebilanz: 100 % rein = 100 % raus", "Energy balance: 100 % in = 100 % out"))
+        st.plotly_chart(fig, width="stretch")
     with c2:
         st.subheader(t("2. Hauptsatz: Die Qualität nimmt ab", "2nd law: quality decreases"))
-        st.latex(r"\Delta S_\text{isoliert} \geq 0")
+        st.latex(r"\Delta S_\text{isoliert} \geq 0 \qquad E = \underbrace{Ex}_{\text{nutzbar}} + \underbrace{An}_{\text{nicht nutzbar}}")
         st.markdown(t(
-            "Die Entropie eines isolierten Systems nimmt nie ab. Wärme fließt von selbst nur vom Heißen zum Kalten. "
-            "Daraus folgt: Wärme lässt sich **nie vollständig** in Arbeit umwandeln.",
-            "The entropy of an isolated system never decreases. Heat flows spontaneously only from hot to cold. "
-            "Consequently heat can **never be fully** converted into work."))
+            "- Wärme fließt von selbst nur vom **Heißen zum Kalten**, nie umgekehrt (dafür braucht es eine Wärmepumpe).\n"
+            "- Jede reale Umwandlung erzeugt **Entropie** – ein Teil der Energie wird unwiderruflich „wertlos“.\n"
+            "- Energie besteht aus **Exergie** (in jede andere Form umwandelbar) und **Anergie** (Umgebungswärme, nicht nutzbar).\n"
+            "- Strom und mechanische Arbeit sind reine Exergie; Wärme ist umso wertvoller, je heißer sie ist.",
+            "- Heat flows spontaneously only from **hot to cold**, never the reverse (that needs a heat pump).\n"
+            "- Every real conversion produces **entropy** – part of the energy becomes irreversibly “worthless”.\n"
+            "- Energy consists of **exergy** (convertible into any other form) and **anergy** (ambient heat, not usable).\n"
+            "- Electricity and mechanical work are pure exergy; heat is more valuable the hotter it is."))
+        t_w = st.slider(t("Temperatur der Wärme (°C)", "Temperature of the heat (°C)"), 20, 1500, 60, 10, key="gl_exT")
+        ex = max(0.0, 1 - 293.15 / (t_w + 273.15))
+        fig = go.Figure()
+        fig.add_bar(y=[""], x=[ex * 100], orientation="h", name=t("Exergie", "Exergy"), marker_color="#e67e22",
+                    text=[f"{zahl(ex * 100, 0)} %"], textposition="inside")
+        fig.add_bar(y=[""], x=[(1 - ex) * 100], orientation="h", name=t("Anergie", "Anergy"), marker_color="#aed6f1",
+                    text=[f"{zahl((1 - ex) * 100, 0)} %"], textposition="inside")
+        layout(fig, 170, barmode="stack", xaxis=dict(range=[0, 100], title="%"), legend=dict(orientation="h", y=-0.6),
+               title=t("Wie viel der Wärme ist Exergie? (Umgebung 20 °C)", "How much of the heat is exergy? (ambient 20 °C)"))
+        st.plotly_chart(fig, width="stretch")
+        st.caption(t("Heizungswasser mit 60 °C ist nur zu ≈ 12 % Exergie – deshalb ist es Verschwendung, es mit einer "
+                     "1.500-°C-Gasflamme zu erzeugen, und sinnvoll, Umweltwärme mit der Wärmepumpe zu heben.",
+                     "Heating water at 60 °C is only ≈ 12 % exergy – so producing it with a 1,500 °C gas flame is a waste, "
+                     "and lifting ambient heat with a heat pump makes sense."))
     st.subheader(t("Carnot-Wirkungsgrad: die Obergrenze jeder Wärmekraftmaschine",
                    "Carnot efficiency: the upper limit of every heat engine"))
     st.latex(r"\eta < \eta_C = 1 - \frac{T_C}{T_H} \qquad (T \text{ in Kelvin})")
@@ -442,14 +479,114 @@ with tabs[3]:
         layout(fig, 400, xaxis_title="T_H (K)", yaxis=dict(title=t("Wirkungsgrad (%)", "Efficiency (%)"), range=[0, 90]),
                title=t("Carnot-Grenze und reale Kraftwerke", "Carnot limit and real plants"))
         st.plotly_chart(fig, width="stretch")
+    st.markdown(t(
+        "Die ideale Wärmekraftmaschine nach **Sadi Carnot** (1824): Wärme wird nur bei der höchsten Temperatur T_H "
+        "aufgenommen und nur bei der tiefsten T_C abgegeben, dazwischen wird verlustfrei entspannt und verdichtet. "
+        "Kein realer Prozess kann besser sein.",
+        "The ideal heat engine according to **Sadi Carnot** (1824): heat is taken in only at the highest temperature T_H "
+        "and released only at the lowest T_C, with loss-free expansion and compression in between. No real process can "
+        "do better."))
+    richtung = st.segmented_control(t("Richtung", "Direction"), [t("Wärmekraftmaschine", "Heat engine"), t("Wärmepumpe", "Heat pump")],
+                                    default=t("Wärmekraftmaschine", "Heat engine"), key="gl_richtung") or t("Wärmekraftmaschine", "Heat engine")
+    pumpe = richtung == t("Wärmepumpe", "Heat pump")
+    b1, b2 = st.columns(2)
+    with b1:
+        schema(waermemaschine(th if not pumpe else min(th, 80), tc if not pumpe else min(tc, 10), pumpe=pumpe))
+    with b2:
+        schema(carnot_ts(th, tc))
+    if pumpe:
+        st.caption(t("Als Wärmepumpe läuft der Prozess rückwärts: Mit Strom wird Umweltwärme auf Heiztemperatur gehoben. "
+                     "Gezeigt mit T_H ≤ 80 °C und T_C ≤ 10 °C; COP_C = T_H / (T_H − T_C), real etwa die Hälfte.",
+                     "As a heat pump the process runs backwards: power lifts ambient heat to heating temperature. "
+                     "Shown with T_H ≤ 80 °C and T_C ≤ 10 °C; COP_C = T_H / (T_H − T_C), real about half of it."))
     st.page_link("seiten/thermisch.py", label=t("Weiter: Dampf-, Gas- und GuD-Kraftwerke im Detail",
                                                 "Next: steam, gas and combined-cycle plants in detail"), icon="🏭")
 
 # ==============================================================================================
 # 5  Energiesystem & Klima
 # ==============================================================================================
-with tabs[4]:
-    st.subheader(t("Woher kommt unsere Energie?", "Where does our energy come from?"))
+with tabs[0]:
+    st.subheader(t("Klimawandel: Was die Messungen zeigen", "Climate change: what the measurements show"))
+    jahre = [1960, 1965, 1970, 1975, 1980, 1985, 1990, 1995, 2000, 2005, 2010, 2015, 2020, 2023, 2024, 2025]
+    co2 = [316.9, 320.0, 325.7, 331.1, 338.8, 346.4, 354.4, 360.8, 369.7, 379.8, 389.9, 401.0, 414.2, 421.1, 424.6, 427.0]
+    t_jahre = [1880, 1900, 1920, 1940, 1960, 1980, 1990, 2000, 2010, 2015, 2020, 2023, 2024, 2025]
+    t_anom = [0.0, 0.1, 0.1, 0.3, 0.3, 0.5, 0.7, 0.8, 0.95, 1.2, 1.3, 1.48, 1.55, 1.45]
+    c1, c2 = st.columns(2)
+    fig = go.Figure(go.Scatter(x=jahre, y=co2, mode="lines+markers", line=dict(color="#7f8c8d", width=3)))
+    fig.add_hline(y=280, line_dash="dot", line_color="#27ae60", annotation_text=t("vorindustriell ≈ 280 ppm", "pre-industrial ≈ 280 ppm"))
+    layout(fig, 320, title=t("CO₂ in der Atmosphäre (Mauna Loa)", "CO₂ in the atmosphere (Mauna Loa)"),
+           yaxis=dict(title="ppm", range=[270, 440]))
+    c1.plotly_chart(fig, width="stretch")
+    fig = go.Figure(go.Bar(x=t_jahre, y=t_anom, marker_color=["#2471a3" if v < 0.5 else "#e67e22" if v < 1.2 else "#c0392b" for v in t_anom]))
+    fig.add_hline(y=1.5, line_dash="dash", line_color="#c0392b", annotation_text=t("Paris: 1,5 °C", "Paris: 1.5 °C"))
+    layout(fig, 320, title=t("Globale Erwärmung gegenüber 1850–1900", "Global warming vs. 1850–1900"),
+           yaxis=dict(title="°C", range=[0, 1.8]))
+    c2.plotly_chart(fig, width="stretch")
+    st.caption(t("Gerundete Jahreswerte nach NOAA (CO₂) und WMO/Copernicus (Temperatur); 2024 war das erste Jahr über 1,5 °C.",
+                 "Rounded annual values from NOAA (CO₂) and WMO/Copernicus (temperature); 2024 was the first year above 1.5 °C."))
+
+    c1, c2 = st.columns([1.1, 1])
+    with c1:
+        st.subheader(t("Woher kommen die Treibhausgase?", "Where do greenhouse gases come from?"))
+        quellen = {t("Industrie (Energie)", "Industry (energy)"): 24.2, t("Gebäude", "Buildings"): 17.5,
+                   t("Verkehr", "Transport"): 16.2, t("Sonstige Energie (Förderung, Leckagen …)", "Other energy (extraction, leaks …)"): 15.3,
+                   t("Landwirtschaft & Landnutzung", "Agriculture & land use"): 18.4,
+                   t("Industrieprozesse (z. B. Zement)", "Industrial processes (e.g. cement)"): 5.2, t("Abfall", "Waste"): 3.2}
+        fig = go.Figure(go.Pie(labels=list(quellen), values=list(quellen.values()), hole=0.45, sort=False,
+                               marker_colors=["#4d4d4d", "#e67e22", "#8e44ad", "#7f8c8d", "#27ae60", "#a04000", "#bdc3c7"],
+                               textinfo="percent"))
+        layout(fig, 420, legend=dict(orientation="h", y=-0.05))
+        st.plotly_chart(fig, width="stretch")
+        st.caption(t("Welt, alle Treibhausgase in CO₂-Äquivalenten. Our World in Data / Climate Watch. "
+                     "Rund drei Viertel stammen aus der Nutzung von Energie – überwiegend fossil.",
+                     "World, all greenhouse gases in CO₂ equivalents. Our World in Data / Climate Watch. "
+                     "About three quarters come from energy use – mostly fossil."))
+    with c2:
+        st.subheader(t("Wie lange reicht das CO₂-Budget?", "How long does the CO₂ budget last?"))
+        budget = st.slider(t("Restbudget ab 2025 (Gt CO₂)", "Remaining budget from 2025 (Gt CO₂)"), 50, 1500, 130, 10, key="gl_budget",
+                           help=t("1,5 °C (50 %): ≈ 130 Gt; 1,7 °C ≈ 525 Gt; 2 °C ≈ 1.050 Gt (Forster et al. 2025).",
+                                  "1.5 °C (50 %): ≈ 130 Gt; 1.7 °C ≈ 525 Gt; 2 °C ≈ 1,050 Gt (Forster et al. 2025)."))
+        emiss = st.slider(t("Weltweiter CO₂-Ausstoß (Gt/Jahr)", "Global CO₂ emissions (Gt/year)"), 10, 50, 42, key="gl_emiss")
+        st.metric(t("Budget aufgebraucht nach", "Budget used up after"), f"{zahl(budget / emiss, 1)} " + t("Jahren", "years"))
+        st.metric(t("Zeit bis null bei linearer Senkung", "Time to zero with a linear cut"),
+                  f"{zahl(2 * budget / emiss, 0)} " + t("Jahre", "years"))
+        st.caption(t("Bei gleichbleibendem Ausstoß ist das 1,5-°C-Budget in rund drei Jahren aufgebraucht.",
+                     "At constant emissions the 1.5 °C budget is used up in about three years."))
+
+    st.subheader(t("Fossile Energie: Was spricht dagegen – außer dem Klima?", "Fossil energy: what speaks against it – besides climate?"))
+    c1, c2 = st.columns([1, 1.2])
+    with c1:
+        fig = go.Figure(go.Bar(x=[t("Restbudget 1,5 °C", "Budget 1.5 °C"), t("Restbudget 2 °C", "Budget 2 °C"),
+                                  t("CO₂ in bekannten Reserven", "CO₂ in proven reserves")],
+                               y=[130, 1050, 2800], marker_color=["#27ae60", "#f1c40f", "#4d4d4d"],
+                               text=["130 Gt", "1.050 Gt" if de() else "1,050 Gt", "≈ 2.800 Gt" if de() else "≈ 2,800 Gt"],
+                               textposition="outside", cliponaxis=False))
+        layout(fig, 320, title=t("Vorräte vs. CO₂-Budget", "Reserves vs. CO₂ budget"),
+               yaxis=dict(title="Gt CO₂", range=[0, 3300]))
+        st.plotly_chart(fig, width="stretch")
+        st.caption(t("Reserven nach Carbon Tracker; der größte Teil muss im Boden bleiben.",
+                     "Reserves according to Carbon Tracker; most of it has to stay in the ground."))
+    with c2:
+        st.markdown(t(
+            "- **Erste Energiekrise im 16. Jahrhundert:** Holzmangel in England – gelöst durch Kohle, die neue Probleme brachte.\n"
+            "- **Importabhängigkeit:** Deutschland importiert rund 70 % seiner Energie; Preisschocks wie die Gaskrise 2022 oder "
+            "die Energiekrise 2026 (Sperrung der Straße von Hormus) treffen direkt Haushalte und Industrie.\n"
+            "- **Luftverschmutzung:** Feinstaub und Stickoxide aus Verbrennung verursachen weltweit Millionen vorzeitiger Todesfälle.\n"
+            "- **Kosten des Nichtstuns:** Laut PIK (Kotz et al., Nature 2024) sind die Klimaschäden etwa sechsmal so groß wie "
+            "die Kosten, die Erwärmung auf 2 °C zu begrenzen.\n"
+            "- **Lösungsansätze:** Kernfusion frühestens in der zweiten Jahrhunderthälfte; Kernspaltung CO₂-arm, aber Unfälle, "
+            "Müll, Proliferation; die Sonne als Quelle für PV, Wind, Wasser und Biomasse.",
+            "- **First energy crisis in the 16th century:** wood shortage in England – solved by coal, which brought new problems.\n"
+            "- **Import dependence:** Germany imports about 70 % of its energy; price shocks such as the 2022 gas crisis or the "
+            "2026 energy crisis (closure of the Strait of Hormuz) hit households and industry directly.\n"
+            "- **Air pollution:** particulates and nitrogen oxides from combustion cause millions of premature deaths worldwide.\n"
+            "- **Cost of inaction:** according to PIK (Kotz et al., Nature 2024) climate damages are about six times the cost of "
+            "limiting warming to 2 °C.\n"
+            "- **Solutions:** fusion at the earliest in the second half of the century; fission low-carbon but accidents, waste, "
+            "proliferation; the sun as the source for PV, wind, hydro and biomass."))
+        st.page_link("seiten/sektoren.py", label=t("Weiter: Wie gelingt die Dekarbonisierung?", "Next: how does decarbonisation work?"), icon="🏘️")
+
+    st.subheader(t("Woher kommt unsere Energie heute?", "Where does our energy come from today?"))
     c1, c2, c3 = st.columns(3)
     FARBEN = {"Öl": "#8e44ad", "Mineralöl": "#8e44ad", "Kohle": "#4d4d4d", "Steinkohle": "#4d4d4d", "Braunkohle": "#7b4a1e",
               "Gas": "#e67e22", "Erdgas": "#e67e22", "Kernenergie": "#c0392b", "Erneuerbare": "#2e8b57", "Sonstige": "#bdc3c7"}
@@ -484,53 +621,6 @@ with tabs[4]:
     c3.caption(t("Energy-Charts (Fraunhofer ISE): EE 55,9 % der öffentlichen Nettostromerzeugung.",
                  "Energy-Charts (Fraunhofer ISE): RE 55.9 % of public net generation."))
 
-    st.subheader(t("Warum der Blick auf Primärenergie täuscht", "Why looking at primary energy is misleading"))
-    st.markdown(t(
-        "Strom aus Wind und PV hat keinen „Brennstoff“. Wie viel Primärenergie man ihm zurechnet, ist eine **Konvention**: "
-        "Die **Wirkungsgradmethode** (Deutschland, IEA) zählt 1 kWh Windstrom als 1 kWh Primärenergie, Kernenergie aber "
-        "mit 33 % Wirkungsgrad, also 3 kWh. Die **Substitutionsmethode** (z. B. Energy Institute) zählt so viel, wie ein "
-        "fossiles Kraftwerk für denselben Strom gebraucht hätte.",
-        "Power from wind and PV has no “fuel”. How much primary energy is attributed to it is a **convention**: the "
-        "**physical energy content method** (Germany, IEA) counts 1 kWh of wind power as 1 kWh of primary energy, but nuclear "
-        "at 33 % efficiency, i.e. 3 kWh. The **substitution method** (e.g. Energy Institute) counts as much as a fossil "
-        "plant would have needed for the same electricity."))
-    c1, c2 = st.columns([1, 2])
-    with c1:
-        ee_twh = st.slider(t("Wind- und Solarstrom (TWh)", "Wind and solar power (TWh)"), 0, 500, 203, key="gl_ee")
-        eta_ref = st.slider(t("Referenzwirkungsgrad fossil (%)", "Fossil reference efficiency (%)"), 30, 60, 40, key="gl_eref") / 100
-        st.caption(t("Voreinstellung: Wind + PV in DE 2025 (≈ 203 TWh).", "Default: wind + PV in DE 2025 (≈ 203 TWh)."))
-    with c2:
-        fig = go.Figure(go.Bar(x=[t("Wirkungsgradmethode", "Physical content method"), t("Substitutionsmethode", "Substitution method")],
-                               y=[ee_twh, ee_twh / eta_ref], marker_color=["#2e8b57", "#7cc46b"],
-                               text=[f"{zahl(ee_twh)} TWh", f"{zahl(ee_twh / eta_ref)} TWh"], textposition="outside",
-                               cliponaxis=False))
-        layout(fig, 300, yaxis_title=t("angerechnete Primärenergie (TWh)", "attributed primary energy (TWh)"),
-               yaxis_range=[0, max(10, ee_twh / eta_ref * 1.25)])
-        st.plotly_chart(fig, width="stretch")
-    st.info(t("Die Folge: Wenn Wind und PV fossile Kraftwerke ersetzen, sinkt der Primärenergieverbrauch stark – ohne dass "
-              "weniger Strom genutzt wird. Elektrifizierung (Wärmepumpe, E-Auto) verstärkt den Effekt.",
-              "Consequence: when wind and PV replace fossil plants, primary energy use drops sharply – without using less "
-              "electricity. Electrification (heat pump, EV) amplifies the effect."))
-    with st.expander(t("🌡️ Energie und Klima – Kernaussagen aus Kapitel 1", "🌡️ Energy and climate – key points from chapter 1")):
-        st.markdown(t(
-            "- **Erste Energiekrise im 16. Jahrhundert:** Holzmangel in England – gelöst durch Kohle, die aber neue Probleme brachte.\n"
-            "- **Woher kommen die Emissionen?** Größter Anteil: CO₂ aus der Verbrennung fossiler Brennstoffe (Energie, Industrie, "
-            "Verkehr, Gebäude); Methan u. a. aus Landwirtschaft und Gasförderung.\n"
-            "- **Kosten des Nichtstuns:** Laut PIK (Kotz et al., Nature 2024) sind die Klimaschäden etwa sechsmal so groß wie die "
-            "Kosten, die Erwärmung auf 2 °C zu begrenzen.\n"
-            "- **Weitere Probleme fossiler Energie:** Importabhängigkeit und Preisschocks (Gaskrise 2022, Energiekrise 2026 durch "
-            "die Sperrung der Straße von Hormus), Luftverschmutzung.\n"
-            "- **Lösungsansätze:** Kernfusion frühestens in der zweiten Jahrhunderthälfte; Kernspaltung CO₂-arm, aber Unfälle, "
-            "Müll, Proliferation; die Sonne als Quelle für PV, Wind, Wasser und Biomasse.",
-            "- **First energy crisis in the 16th century:** wood shortage in England – solved by coal, which brought new problems.\n"
-            "- **Where do emissions come from?** Largest share: CO₂ from burning fossil fuels (energy, industry, transport, "
-            "buildings); methane e.g. from agriculture and gas production.\n"
-            "- **Cost of inaction:** according to PIK (Kotz et al., Nature 2024) climate damages are about six times the cost of "
-            "limiting warming to 2 °C.\n"
-            "- **Other problems of fossil energy:** import dependence and price shocks (gas crisis 2022, energy crisis 2026 due to "
-            "the closure of the Strait of Hormuz), air pollution.\n"
-            "- **Solutions:** fusion at the earliest in the second half of the century; fission low-carbon but accidents, waste, "
-            "proliferation; the sun as the source for PV, wind, hydro and biomass."))
 
 # ==============================================================================================
 # 6  Volllaststunden

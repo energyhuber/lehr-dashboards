@@ -8,14 +8,14 @@ import streamlit as st
 from kurs import de, t
 from oeko import profile_laden
 from quiz import selbsttest
-from schemata import biogas, csp, geothermie, gezeiten, solarthermie, wasserkraft, zeige as schema
+from schemata import biogas, csp, geothermie, gezeiten, solarthermie, turbinen, wasserkraft, wellen, zeige as schema
 
 RHO_W, G = 1000.0, 9.81
 
 
 def layout(fig, hoehe=400, **kw):
-    fig.update_layout(height=hoehe, margin=dict(l=10, r=10, t=40, b=10),
-                      legend=dict(orientation="h", y=-0.2), **kw)
+    fig.update_layout(height=hoehe, margin=dict(l=10, r=10, t=40, b=10), legend=dict(orientation="h", y=-0.2))
+    fig.update_layout(**kw)
     return fig
 
 
@@ -126,10 +126,16 @@ with tabs[1]:
 # 3  Wasserkraft
 # ==============================================================================================
 with tabs[2]:
-    betrieb = st.segmented_control(t("Betrieb", "Mode"), [t("Turbinieren (Strom erzeugen)", "Generating"),
-                                                          t("Pumpen (Strom speichern)", "Pumping (storing power)")],
-                                   default=t("Turbinieren (Strom erzeugen)", "Generating"), key="er_betrieb")         or t("Turbinieren (Strom erzeugen)", "Generating")
-    schema(wasserkraft(pumpen=betrieb == t("Pumpen (Strom speichern)", "Pumping (storing power)")))
+    ARTEN = {t("🏞️ Laufwasser (Fluss)", "🏞️ Run-of-river"): "fluss",
+             t("⛰️ Speicher: Turbinieren", "⛰️ Storage: generating"): "speicher",
+             t("🔁 Pumpspeicher: Pumpen", "🔁 Pumped storage: pumping"): "pumpen"}
+    art = st.segmented_control(t("Kraftwerkstyp", "Plant type"), list(ARTEN), default=list(ARTEN)[0], key="er_wtyp")
+    schema(wasserkraft(ARTEN.get(art, "fluss")))
+    st.subheader(t("Die drei Turbinentypen", "The three turbine types"))
+    schema(turbinen())
+    st.caption(t("Faustregel: Je größer die Fallhöhe und je kleiner der Durchfluss, desto eher Pelton; "
+                 "flach und wasserreich → Kaplan; dazwischen Francis.",
+                 "Rule of thumb: high head and small flow → Pelton; low head and lots of water → Kaplan; Francis in between."))
     st.subheader(t("Leistung eines Wasserkraftwerks", "Power of a hydro plant"))
     st.latex(r"P = \eta \cdot \rho \cdot g \cdot \dot V \cdot h")
     c1, c2 = st.columns([1, 1.5])
@@ -182,7 +188,16 @@ with tabs[2]:
 # 4  Meer
 # ==============================================================================================
 with tabs[3]:
-    schema(gezeiten())
+    MEER = [t("🌊 Gezeitenkraftwerk", "🌊 Tidal power plant"), t("〰️ Wellenkraftwerke", "〰️ Wave power")]
+    meer = st.segmented_control(t("Art", "Type"), MEER, default=MEER[0], key="er_meer") or MEER[0]
+    schema(gezeiten() if meer == MEER[0] else wellen())
+    if meer == MEER[1]:
+        st.caption(t("Wellen tragen an der Atlantikküste im Mittel 30–70 kW je Meter Wellenfront. Genutzt wird die Auf- und "
+                     "Abbewegung (Boje) oder der Luftdruck in einer Kammer (Wassersäule). Bisher nur Pilotanlagen, "
+                     "z. B. Mutriku (Spanien, 0,3 MW).",
+                     "Waves on the Atlantic coast carry on average 30–70 kW per metre of wave front. Devices use the "
+                     "up-and-down motion (buoy) or air pressure in a chamber (water column). So far only pilot plants, "
+                     "e.g. Mutriku (Spain, 0.3 MW)."))
     st.subheader(t("Übung: Gezeitenkraftwerk – wie viel Energie steckt im Tidenhub?",
                    "Exercise: tidal power plant – how much energy is in the tidal range?"))
     st.latex(r"E = \tfrac{1}{2}\,\rho\,g\,A\,h^2")

@@ -11,8 +11,8 @@ from quiz import selbsttest
 
 
 def layout(fig, hoehe=400, **kw):
-    fig.update_layout(height=hoehe, margin=dict(l=10, r=10, t=40, b=10),
-                      legend=dict(orientation="h", y=-0.2), **kw)
+    fig.update_layout(height=hoehe, margin=dict(l=10, r=10, t=40, b=10), legend=dict(orientation="h", y=-0.2))
+    fig.update_layout(**kw)
     return fig
 
 
@@ -81,6 +81,73 @@ with tabs[0]:
               "Wärmepumpe liefert aus 1 kWh Strom 3–4 kWh Wärme (siehe **Grundlagen → Wirkungsgradketten**).",
               "Final energy demand still drops: an EV needs about a third of the energy of a combustion car, a heat pump "
               "delivers 3–4 kWh of heat from 1 kWh of power (see **Fundamentals → efficiency chains**)."))
+
+
+    st.subheader(t("Die Primärenergie-Falle: Wir müssen nicht 2.900 TWh ersetzen",
+                   "The primary energy fallacy: we do not have to replace 2,900 TWh"))
+    st.markdown(t(
+        "Deutschland verbraucht rund 2.900 TWh Primärenergie. Daraus wird oft geschlossen, Wind und PV müssten genauso viel "
+        "liefern. Das stimmt nicht: Ein großer Teil davon sind **Umwandlungsverluste** in Kraftwerken, Verbrennungsmotoren "
+        "und Kesseln, die mit Strom wegfallen. Schiebe die Annahmen:",
+        "Germany uses about 2,900 TWh of primary energy. It is often concluded that wind and PV must deliver the same amount. "
+        "That is wrong: a large part of it is **conversion losses** in power plants, combustion engines and boilers that "
+        "disappear with electricity. Move the assumptions:"))
+    c1, c2 = st.columns([1, 2])
+    with c1:
+        cop = st.slider(t("Wärmepumpe: Jahresarbeitszahl", "Heat pump: seasonal COP"), 2.0, 5.0, 3.0, 0.1, key="sk_pf_cop")
+        f_ev = st.slider(t("E-Auto braucht … des Verbrenners (%)", "EV needs … of a combustion car (%)"), 20, 60, 33, key="sk_pf_ev") / 100
+        f_ind = st.slider(t("Industrie: Strom/H₂ je kWh Brennstoff (%)", "Industry: power/H₂ per kWh fuel (%)"), 60, 150, 90, key="sk_pf_ind") / 100
+        st.caption(t("Ausgangswerte gerundet (Lehrwerte nach AGEB): Umwandlungsverluste 650, Gebäudewärme 650, "
+                     "Verkehr 650, Industrie-Brennstoffe 500, Strom heute 500 TWh.",
+                     "Rounded starting values (teaching values after AGEB): conversion losses 650, building heat 650, "
+                     "transport 650, industrial fuels 500, power today 500 TWh."))
+    heute = {t("Umwandlungsverluste", "Conversion losses"): 650, t("Gebäudewärme", "Building heat"): 650,
+             t("Verkehr", "Transport"): 650, t("Industrie-Brennstoffe", "Industrial fuels"): 500, t("Strom heute", "Power today"): 500}
+    neu = [0, 650 / cop, 650 * f_ev, 500 * f_ind, 500]
+    with c2:
+        farben = ["#bdc3c7", "#e67e22", "#8e44ad", "#4d4d4d", "#f1c40f"]
+        fig = go.Figure()
+        for (name, alt), wert, f in zip(heute.items(), neu, farben):
+            fig.add_bar(x=[t("Primärenergie heute", "Primary energy today"), t("Strombedarf klimaneutral", "Power demand climate-neutral")],
+                        y=[alt, wert], name=name, marker_color=f, text=[zahl(alt), zahl(wert)], textposition="inside")
+        layout(fig, 400, barmode="stack", yaxis_title="TWh",
+               title=t(f"Heute {zahl(sum(heute.values()))} TWh → künftig ≈ {zahl(sum(neu))} TWh Strom",
+                       f"Today {zahl(sum(heute.values()))} TWh → in future ≈ {zahl(sum(neu))} TWh of power"))
+        st.plotly_chart(fig, width="stretch")
+    st.info(t("Elektrifizierung halbiert ungefähr den Energiebedarf: Wärmepumpe und E-Motor nutzen Strom drei- bis viermal "
+              "besser als Kessel und Verbrenner, und die Abwärme der Kraftwerke entfällt. Studien zur Klimaneutralität "
+              "rechnen für Deutschland mit rund 1.000–1.400 TWh Strom.",
+              "Electrification roughly halves energy demand: heat pumps and electric motors use power three to four times "
+              "better than boilers and combustion engines, and the power plants' waste heat disappears. Climate-neutrality "
+              "studies for Germany assume about 1,000–1,400 TWh of electricity."))
+    with st.expander(t("Warum Statistiken trotzdem verwirren: Wirkungsgrad- vs. Substitutionsmethode",
+                       "Why statistics still confuse: physical content vs. substitution method")):
+        st.markdown(t(
+            "Strom aus Wind und PV hat keinen „Brennstoff“. Wie viel Primärenergie man ihm zurechnet, ist eine **Konvention**: "
+            "Die **Wirkungsgradmethode** (Deutschland, IEA) zählt 1 kWh Windstrom als 1 kWh Primärenergie, Kernenergie aber "
+            "mit 33 % Wirkungsgrad, also 3 kWh. Die **Substitutionsmethode** (z. B. Energy Institute) zählt so viel, wie ein "
+            "fossiles Kraftwerk für denselben Strom gebraucht hätte.",
+            "Power from wind and PV has no “fuel”. How much primary energy is attributed to it is a **convention**: the "
+            "**physical energy content method** (Germany, IEA) counts 1 kWh of wind power as 1 kWh of primary energy, but nuclear "
+            "at 33 % efficiency, i.e. 3 kWh. The **substitution method** (e.g. Energy Institute) counts as much as a fossil "
+            "plant would have needed for the same electricity."))
+        c1, c2 = st.columns([1, 2])
+        with c1:
+            ee_twh = st.slider(t("Wind- und Solarstrom (TWh)", "Wind and solar power (TWh)"), 0, 500, 203, key="gl_ee")
+            eta_ref = st.slider(t("Referenzwirkungsgrad fossil (%)", "Fossil reference efficiency (%)"), 30, 60, 40, key="gl_eref") / 100
+            st.caption(t("Voreinstellung: Wind + PV in DE 2025 (≈ 203 TWh).", "Default: wind + PV in DE 2025 (≈ 203 TWh)."))
+        with c2:
+            fig = go.Figure(go.Bar(x=[t("Wirkungsgradmethode", "Physical content method"), t("Substitutionsmethode", "Substitution method")],
+                                   y=[ee_twh, ee_twh / eta_ref], marker_color=["#2e8b57", "#7cc46b"],
+                                   text=[f"{zahl(ee_twh)} TWh", f"{zahl(ee_twh / eta_ref)} TWh"], textposition="outside",
+                                   cliponaxis=False))
+            layout(fig, 300, yaxis_title=t("angerechnete Primärenergie (TWh)", "attributed primary energy (TWh)"),
+                   yaxis_range=[0, max(10, ee_twh / eta_ref * 1.25)])
+            st.plotly_chart(fig, width="stretch")
+        st.info(t("Die Folge: Wenn Wind und PV fossile Kraftwerke ersetzen, sinkt der Primärenergieverbrauch stark – ohne dass "
+                  "weniger Strom genutzt wird. Elektrifizierung (Wärmepumpe, E-Auto) verstärkt den Effekt.",
+                  "Consequence: when wind and PV replace fossil plants, primary energy use drops sharply – without using less "
+                  "electricity. Electrification (heat pump, EV) amplifies the effect."))
 
 # ==============================================================================================
 # 2  Gebäude & Wärme

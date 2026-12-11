@@ -13,6 +13,11 @@ from oeko import (BRENNSTOFFPREISE, TECHNOLOGIEN, amortisation, anf, barwert, in
 FARBEN_TEILE = {"Kapital": "#3b6fb6", "Fix": "#8fb3e0", "Brennstoff": "#e07b39", "CO2": "#555555"}
 
 
+def zahl(x, nk=0):
+    s_ = f"{x:,.{nk}f}"
+    return s_.replace(",", "X").replace(".", ",").replace("X", ".") if de() else s_
+
+
 def eur(x, nachkomma=0):
     s = f"{x:,.{nachkomma}f}"
     return s.replace(",", "X").replace(".", ",").replace("X", ".") if de() else s
@@ -230,7 +235,36 @@ with tabs[1]:
 # 3  Stromgestehungskosten (LCOE)
 # ==============================================================================================
 with tabs[2]:
-    st.subheader(t("Stromgestehungskosten (LCOE)", "Levelised cost of electricity (LCOE)"))
+    st.subheader(t("Stromgestehungskosten: die Grundidee", "Levelised cost of electricity: the basic idea"))
+    st.markdown(t("**Was kostet eine erzeugte Megawattstunde im Durchschnitt?** Alle Kosten über die Lebensdauer geteilt "
+                  "durch alle erzeugte Energie über die Lebensdauer – erst einmal ganz ohne Zinsen:",
+                  "**What does one generated megawatt-hour cost on average?** All costs over the lifetime divided by all "
+                  "energy generated over the lifetime – first without any interest:"))
+    st.latex(r"\text{LCOE} \approx \frac{\text{Investition} + \text{Betrieb} + \text{Brennstoff und CO}_2}{\text{erzeugte Energie}}"
+             if de() else r"\text{LCOE} \approx \frac{\text{investment} + \text{O\&M} + \text{fuel and CO}_2}{\text{energy generated}}")
+    g1, g2 = st.columns([1, 1.6])
+    with g1:
+        gi = st.number_input(t("PV-Anlage 1 MW: Investition (T€)", "PV plant 1 MW: investment (k€)"), 100, 3000, 800, 50, key="lc_g_inv")
+        gb = st.number_input(t("Betrieb je Jahr (T€)", "O&M per year (k€)"), 0, 200, 16, 1, key="lc_g_om")
+        gv = st.number_input(t("Volllaststunden (h/Jahr)", "Full-load hours (h/year)"), 300, 8760, 1000, 50, key="lc_g_vls")
+        gn = st.number_input(t("Lebensdauer (Jahre)", "Lifetime (years)"), 5, 40, 20, 1, key="lc_g_n")
+    kosten = gi + gb * gn
+    energie = gv * gn                                       # MWh bei 1 MW
+    with g2:
+        fig = go.Figure()
+        fig.add_bar(x=[t("Kosten (T€)", "Costs (k€)")], y=[gi], name=t("Investition", "Investment"), marker_color="#2c3e50")
+        fig.add_bar(x=[t("Kosten (T€)", "Costs (k€)")], y=[gb * gn], name=t("Betrieb", "O&M"), marker_color="#7f8c8d")
+        fig.add_bar(x=[t("Energie (MWh)", "Energy (MWh)")], y=[energie], name=t("Energie", "Energy"), marker_color="#f1c40f", yaxis="y2")
+        layout(fig, 280, barmode="stack", yaxis=dict(title="T€"), yaxis2=dict(title="MWh", overlaying="y", side="right"),
+               title=t(f"{zahl(kosten)} T€ / {zahl(energie)} MWh = {zahl(kosten * 1000 / energie, 1)} €/MWh",
+                       f"{zahl(kosten)} k€ / {zahl(energie)} MWh = {zahl(kosten * 1000 / energie, 1)} €/MWh"))
+        st.plotly_chart(fig, width="stretch")
+    st.caption(t("Mit Zinsen wird es teurer: Geld heute ist mehr wert als Geld später – deshalb werden Kosten **und** Energie "
+                 "abgezinst (unten). Bei 5 % Zins steigen die LCOE in diesem Beispiel um rund 40 %.",
+                 "With interest it gets more expensive: money today is worth more than money later – so costs **and** energy "
+                 "are discounted (below). At 5 % interest the LCOE in this example rise by about 40 %."))
+
+    st.subheader(t("Mit Zinsen: Stromgestehungskosten (LCOE)", "With interest: levelised cost of electricity (LCOE)"))
     st.markdown(t(
         "Stromgestehungskosten sind die **Vollkosten je erzeugter Kilowattstunde**: alle diskontierten Kosten geteilt "
         "durch die diskontierte Strommenge. Sind Kosten und Erzeugung jedes Jahr gleich, vereinfacht sich das mit der "
@@ -554,6 +588,39 @@ with tabs[2]:
             "(economic perspective)."))
 
 
+    st.subheader(t("Grenzen der LCOE: vom Anlagen- zum Systemvergleich", "Limits of LCOE: from plant to system comparison"))
+    st.markdown(t(
+        "LCOE vergleichen **Anlagen**, nicht das **System**. Sie zeigen nicht, *wann* der Strom kommt und was nötig ist, "
+        "damit er jederzeit verfügbar ist:",
+        "LCOE compare **plants**, not the **system**. They do not show *when* the power comes and what is needed to make it "
+        "available at all times:"))
+    s1, s2 = st.columns([1, 1.4])
+    with s1:
+        st.markdown(t(
+            "- **Profil:** Wind und PV erzeugen nicht dann, wenn Strom am meisten wert ist – ihr Marktwert sinkt mit wachsendem "
+            "Anteil (siehe Strommärkte → Marktwert).\n"
+            "- **Backup:** Für die Dunkelflaute braucht es steuerbare Leistung (Speicher, Gas/H₂-Kraftwerke, Importe).\n"
+            "- **Netz:** Gute Standorte liegen oft weit weg vom Verbrauch.\n"
+            "- **Ausgleich:** Prognosefehler kosten Regelenergie.",
+            "- **Profile:** wind and PV do not generate when power is worth most – their market value falls with rising share "
+            "(see electricity markets → market value).\n"
+            "- **Backup:** dark doldrums need dispatchable capacity (storage, gas/H₂ plants, imports).\n"
+            "- **Grid:** good sites are often far from demand.\n"
+            "- **Balancing:** forecast errors cost balancing power."))
+    with s2:
+        sysk = pd.DataFrame({"tech": [t("PV (hoher Anteil)", "PV (high share)"), t("Wind an Land", "Onshore wind"), t("GuD (Erdgas)", "CCGT (gas)")],
+                             "LCOE": [55, 70, 110], "Profil": [25, 12, 0], "Backup": [8, 6, 0], "Netz": [7, 8, 2]})
+        fig = go.Figure()
+        for k, f, n in [("LCOE", "#2c3e50", "LCOE"), ("Profil", "#e67e22", t("Profil/Marktwert", "Profile/market value")),
+                        ("Backup", "#8e44ad", "Backup"), ("Netz", "#7f8c8d", t("Netz & Ausgleich", "Grid & balancing"))]:
+            fig.add_bar(x=sysk["tech"], y=sysk[k], name=n, marker_color=f)
+        layout(fig, 340, barmode="stack", yaxis_title="€/MWh", title=t("LCOE plus Systemkosten (illustrative Werte)", "LCOE plus system costs (illustrative values)"))
+        st.plotly_chart(fig, width="stretch")
+        st.caption(t("Größenordnungen zur Veranschaulichung, keine Messwerte; die Systemkosten hängen stark vom Anteil und vom "
+                     "übrigen Kraftwerkspark ab.",
+                     "Orders of magnitude for illustration, not measured values; system costs depend strongly on the share and on "
+                     "the rest of the power plant fleet."))
+
 # ==============================================================================================
 # 3b  Wasserstoffgestehungskosten (LCOH)
 # ==============================================================================================
@@ -650,6 +717,7 @@ with tabs[3]:
         "- With **grid power** the electricity price dominates; with **few full-load hours** (e.g. direct from PV) the capital cost of the electrolyser dominates.\n"
         "- **Cheap power alone is not enough**: PV power at €40/MWh helps little if the electrolyser runs only 1,100 h.\n"
         "- **Grey hydrogen** depends on gas and CO₂ price; green reaches parity only with very cheap power, many hours or a high CO₂ price."))
+
 
 # ==============================================================================================
 # 4  Übungen

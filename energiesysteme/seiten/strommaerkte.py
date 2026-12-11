@@ -14,8 +14,8 @@ from oeko import PARK, PREISE_MARKT, dispatch, marktwert, merit_order, profile_l
 
 
 def layout(fig, hoehe=400, **kw):
-    fig.update_layout(height=hoehe, margin=dict(l=10, r=10, t=40, b=10),
-                      legend=dict(orientation="h", y=-0.2), **kw)
+    fig.update_layout(height=hoehe, margin=dict(l=10, r=10, t=40, b=10), legend=dict(orientation="h", y=-0.2))
+    fig.update_layout(**kw)
     return fig
 
 
@@ -169,7 +169,88 @@ tabs = st.tabs([t("🛒 Angebot & Nachfrage", "🛒 Supply & demand"),
 # 1  Angebot & Nachfrage
 # ==============================================================================================
 with tabs[0]:
-    st.subheader(t("Marktgleichgewicht", "Market equilibrium"))
+    st.subheader(t("Was ist ein Markt? Wer kauft und verkauft bei welchem Preis?",
+                   "What is a market? Who buys and sells at which price?"))
+    st.markdown(t(
+        "Auf einem Markt treffen sich Käufer und Verkäufer **freiwillig** – beide tauschen nur, wenn es sie besserstellt. "
+        "Die Grundfrage ist immer: **Bei gegebenem Preis – wie viel will jemand kaufen oder verkaufen?** "
+        "Stelle den Preis ein und lies die Mengen ab.",
+        "On a market buyers and sellers meet **voluntarily** – both trade only if it makes them better off. "
+        "The basic question is always: **at a given price – how much does someone want to buy or sell?** "
+        "Set the price and read off the quantities."))
+    preis = st.slider(t("Preis je Pizza ($)", "Price per pizza ($)"), 0.0, 12.0, 6.0, 0.5, key="sd_preis")
+    nachfr = {"Al": lambda p: max(0.0, 12 - p), "Bea": lambda p: max(0.0, 10 - p)}
+    angeb = {"Lola": lambda p: max(0.0, 50 * (p - 2)), "Hiram": lambda p: max(0.0, 50 * (p - 4))}
+    N_KAEUFER, N_PAARE = 5000, 60
+    pp = np.linspace(0, 12, 121)
+
+    def einzel(fkt, farben, titel, xmax):
+        fig = go.Figure()
+        for (name, f), farbe in zip(fkt.items(), farben):
+            fig.add_scatter(x=[f(p) for p in pp], y=pp, name=name, line=dict(color=farbe, width=3))
+            fig.add_scatter(x=[f(preis)], y=[preis], mode="markers+text", text=[f"{zahl(f(preis))}"], textposition="middle right",
+                            marker=dict(size=11, color=farbe), showlegend=False)
+        fig.add_hline(y=preis, line_dash="dot", line_color="#7f8c8d")
+        return layout(fig, 300, title=titel, legend=dict(orientation="h", y=-0.38), xaxis=dict(title=t("Pizzen pro Monat", "Pizzas per month"), range=[0, xmax]),
+                      yaxis=dict(title=t("Preis ($)", "Price ($)"), range=[0, 12]))
+
+    c1, c2, c3 = st.columns(3)
+    with c1:
+        st.plotly_chart(einzel(nachfr, ["#2471a3", "#5dade2"], t("Nachfrage: Al und Bea", "Demand: Al and Bea"), 13), width="stretch")
+        st.caption(t(f"Bei {zahl(preis, 1)} $ kaufen Al {zahl(nachfr['Al'](preis))} und Bea {zahl(nachfr['Bea'](preis))} Pizzen. "
+                     "Höherer Preis → kleinere Menge (Gesetz der Nachfrage).",
+                     f"At {zahl(preis, 1)} $ Al buys {zahl(nachfr['Al'](preis))} and Bea {zahl(nachfr['Bea'](preis))} pizzas. "
+                     "Higher price → lower quantity (law of demand)."))
+    with c2:
+        st.plotly_chart(einzel(angeb, ["#1e8449", "#82e0aa"], t("Angebot: Lola und Hiram", "Supply: Lola and Hiram"), 520), width="stretch")
+        st.caption(t(f"Bei {zahl(preis, 1)} $ verkaufen Lola {zahl(angeb['Lola'](preis))} und Hiram {zahl(angeb['Hiram'](preis))} Pizzen. "
+                     "Höherer Preis → größere Menge (Gesetz des Angebots).",
+                     f"At {zahl(preis, 1)} $ Lola sells {zahl(angeb['Lola'](preis))} and Hiram {zahl(angeb['Hiram'](preis))} pizzas. "
+                     "Higher price → larger quantity (law of supply)."))
+    EREIGNISSE = {t("– keins –", "– none –"): (1.0, 1.0),
+                  t("Käse wird teurer (Angebot sinkt)", "Cheese gets dearer (supply falls)"): (1.0, 0.7),
+                  t("Neue Pizzerien (Angebot steigt)", "New pizzerias (supply rises)"): (1.0, 1.3),
+                  t("Uni-Semesterstart (Nachfrage steigt)", "Semester start (demand rises)"): (1.3, 1.0),
+                  t("Tacos im Angebot (Nachfrage sinkt)", "Tacos on offer (demand falls)"): (0.7, 1.0)}
+    with c3:
+        ereignis = st.selectbox(t("Ereignis: Kurve verschieben", "Event: shift a curve"), list(EREIGNISSE), key="sd_ereignis")
+        fn, fa = EREIGNISSE[ereignis]
+        qd = lambda p, f=1.0: f * N_KAEUFER * sum(g(p) for g in nachfr.values())
+        qs = lambda p, f=1.0: f * N_PAARE * sum(g(p) for g in angeb.values())
+        fig = go.Figure()
+        if (fn, fa) != (1.0, 1.0):
+            fig.add_scatter(x=[qd(p) for p in pp], y=pp, line=dict(color="#2471a3", dash="dot"), name=t("Nachfrage vorher", "Demand before"))
+            fig.add_scatter(x=[qs(p) for p in pp], y=pp, line=dict(color="#1e8449", dash="dot"), name=t("Angebot vorher", "Supply before"))
+        fig.add_scatter(x=[qd(p, fn) for p in pp], y=pp, line=dict(color="#2471a3", width=3), name=t("Marktnachfrage", "Market demand"))
+        fig.add_scatter(x=[qs(p, fa) for p in pp], y=pp, line=dict(color="#1e8449", width=3), name=t("Marktangebot", "Market supply"))
+        p_gg = min(pp, key=lambda p: abs(qd(p, fn) - qs(p, fa)))
+        p_alt = min(pp, key=lambda p: abs(qd(p) - qs(p)))
+        fig.add_scatter(x=[qd(p_gg, fn)], y=[p_gg], mode="markers", marker=dict(size=13, color="black"), name=t("Gleichgewicht", "Equilibrium"))
+        fig.add_shape(type="line", x0=min(qd(preis, fn), qs(preis, fa)), x1=max(qd(preis, fn), qs(preis, fa)), y0=preis, y1=preis,
+                      line=dict(color="#c0392b", width=5))
+        layout(fig, 280, title=t("Markt: alle zusammen", "Market: everyone"),
+               xaxis=dict(title=t("Pizzen pro Monat", "Pizzas per month"), range=[0, 80000]), yaxis=dict(title=t("Preis ($)", "Price ($)"), range=[0, 12]),
+               showlegend=False)
+        st.plotly_chart(fig, width="stretch")
+        diff = qd(preis, fn) - qs(preis, fa)
+        if abs(diff) < 500:
+            st.success(t(f"Gleichgewicht: Bei {zahl(preis, 1)} $ wollen Käufer genauso viel kaufen, wie Verkäufer anbieten.",
+                         f"Equilibrium: at {zahl(preis, 1)} $ buyers want exactly as much as sellers offer."))
+        elif diff > 0:
+            st.warning(t(f"Nachfrageüberhang von {zahl(diff)} Pizzen (rote Linie) – der Preis steigt Richtung {zahl(p_gg, 1)} $.",
+                         f"Excess demand of {zahl(diff)} pizzas (red line) – the price rises towards {zahl(p_gg, 1)} $."))
+        else:
+            st.warning(t(f"Überangebot von {zahl(-diff)} Pizzen (rote Linie) – der Preis sinkt Richtung {zahl(p_gg, 1)} $.",
+                         f"Excess supply of {zahl(-diff)} pizzas (red line) – the price falls towards {zahl(p_gg, 1)} $."))
+        if (fn, fa) != (1.0, 1.0):
+            st.caption(t(f"Gleichgewichtspreis vorher {zahl(p_alt, 1)} $, jetzt {zahl(p_gg, 1)} $.",
+                         f"Equilibrium price before {zahl(p_alt, 1)} $, now {zahl(p_gg, 1)} $."))
+    st.caption(t("Marktnachfrage = 5.000 Käufer wie Al und Bea, Marktangebot = 60 Pizzerien wie Lola und Hiram (waagrecht addiert). "
+                 "Beispiel nach O'Sullivan, Economics. Auf dem Energiemarkt: Gaskrise 2022 = Angebot sinkt, Ausbau von Wind und PV = Angebot steigt.",
+                 "Market demand = 5,000 buyers like Al and Bea, market supply = 60 pizzerias like Lola and Hiram (added horizontally). "
+                 "Example after O'Sullivan, Economics. On the energy market: 2022 gas crisis = supply falls, wind and PV expansion = supply rises."))
+
+    st.subheader(t("Marktgleichgewicht: Wettbewerb, Monopol, externe Effekte", "Market equilibrium: competition, monopoly, external effects"))
     BEISPIELE = {
         t("Externe Effekte (Folie: sozial optimale Menge)", "External effects (slide: socially optimal quantity)"):
             dict(a=100.0, b=1.0, c=20.0, d=1.0, e=0.3, mod=2),
@@ -275,6 +356,20 @@ with tabs[0]:
             "A CO₂ price “internalises” them and leads to the socially optimal quantity.\n"
             "- **Electricity:** short-term demand is hardly price-elastic (almost vertical demand curve), "
             "supply is the merit order."))
+
+
+    with st.expander(t("🔌 Anwendung: Das Stromnetz als natürliches Monopol", "🔌 Application: the power grid as a natural monopoly")):
+        st.markdown(t(
+            "Ein zweites Stromnetz parallel zu bauen wäre unsinnig teuer – das Netz ist ein **natürliches Monopol**. "
+            "Ein unregulierter Netzbetreiber würde wie im Monopol-Beispiel oben die Menge verknappen und den Preis erhöhen. "
+            "Deshalb legt die **Bundesnetzagentur** fest, was Netzbetreiber verdienen dürfen (**Erlösobergrenze**, "
+            "Anreizregulierung): Kosten plus angemessene Verzinsung des Kapitals, mit Effizienzvorgaben. "
+            "Die Netzentgelte machen rund ein Viertel des Haushaltsstrompreises aus.",
+            "Building a second power grid in parallel would be absurdly expensive – the grid is a **natural monopoly**. "
+            "An unregulated grid operator would, as in the monopoly example above, restrict quantity and raise the price. "
+            "That is why the **Federal Network Agency** sets what grid operators may earn (**revenue cap**, incentive "
+            "regulation): costs plus a fair return on capital, with efficiency targets. Grid fees make up about a quarter "
+            "of the household electricity price."))
 
 # ==============================================================================================
 # 2  Grenzkosten & Gebot
