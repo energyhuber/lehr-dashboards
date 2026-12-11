@@ -44,7 +44,7 @@ ZUBAU = {
     "wind": [1.7, 2.6, 3.2, 2.6, 2.0, 1.8, 2.2, 1.7, 1.7, 1.9, 1.5, 2.0, 2.4, 3.0, 4.7, 3.7, 4.6, 5.3, 2.4, 1.0, 1.4, 1.9,
              2.4, 3.6, 3.3, 4.5],
     "off": [0] * 10 + [0.1, 0.1, 0.2, 0.2, 0.5, 2.3, 0.8, 1.3, 1.0, 1.1, 0.2, 0.0, 0.3, 0.3, 0.7, 1.5],
-    "bio": [0.2] * 4 + [0.5] * 8 + [0.4, 0.3, 0.3] + [0.15] * 11,
+    "bio": [0.2] * 4 + [0.5] * 5 + [0.9] * 3 + [0.6, 0.3, 0.3] + [0.15] * 11,
 }
 AW = {
     "pv": [50, 50, 48, 46, 50, 48, 46, 44, 42, 38, 31, 26, 19, 14, 12, 10, 9, 8, 7, 6.5, 6, 6, 6.5, 7, 7, 6.5],
@@ -62,8 +62,11 @@ UMLAGE = pd.DataFrame({"Jahr": list(range(2010, 2023)),
                        "ct/kWh": [2.05, 3.53, 3.59, 5.28, 6.24, 6.17, 6.35, 6.88, 6.79, 6.41, 6.76, 6.50, 3.72]})
 
 
-def foerderbedarf(jahre, base, wf, zubau_neu, aw_neu, cfd_ab, neg_anteil):
-    """Förderbedarf je Technologie und Jahr in Mrd €. Kohorten werden 21 Kalenderjahre gefördert (Inbetriebnahmejahr + 20)."""
+def foerderbedarf(jahre, base, wf, zubau_neu, aw_neu, cfd_ab, neg_anteil, bio_anschluss=0.0, bio_aw_ans=19.0, bio_flex=0.55):
+    """Förderbedarf je Technologie und Jahr in Mrd €. Kohorten werden 21 Kalenderjahre gefördert (Inbetriebnahmejahr + 20).
+
+    Biomasse: Ein Anteil bio_anschluss der Altanlagen (bis 2025) erhält nach 20 Jahren 10 Jahre Anschlussförderung mit
+    bio_aw_ans (ct/kWh), dann flexibel mit reduzierter Bemessungsleistung (bio_flex der bisherigen Arbeit)."""
     erg = {k: np.zeros(len(jahre)) for k in ZUBAU}
     kohorten = {k: list(zip(JAHRE, ZUBAU[k], AW[k])) for k in ZUBAU}
     for k in ZUBAU:
@@ -84,6 +87,10 @@ def foerderbedarf(jahre, base, wf, zubau_neu, aw_neu, cfd_ab, neg_anteil):
                 if praemie < 0 and not (cfd_ab and c >= cfd_ab):
                     praemie = 0.0                                            # einseitig: Überschuss bleibt beim Betreiber
                 erg[k][i] += twh_f * praemie / 1000                          # TWh·€/MWh = Mio € → /1000 = Mrd €
+        for c, gw, _ in kohorten["bio"]:                                     # Anschlussförderung Biomasse
+            if c <= 2025 and c + 20 < y <= c + 30 and bio_anschluss > 0:
+                twh = gw * VLS["bio"] / 1000 * bio_flex * bio_anschluss
+                erg["bio"][i] += twh * max(bio_aw_ans * 10 - mw["bio"], 0.0) / 1000
     return erg
 
 
@@ -246,10 +253,24 @@ def reiter():
                       0, 40, 15, key="eeg_f_neg") / 100
     cfd = o2.toggle(t("Zweiseitige Differenzverträge für neue Anlagen ab 2027", "Two-sided contracts for difference for new plants from 2027"),
                     value=False, key="eeg_f_cfd")
+    st.markdown(t("**🌱 Biomasse** – die teuerste Technologie je kWh (Brennstoff kostet!). Die ersten Biogasanlagen fallen "
+                  "gerade aus der Förderung; ohne Anschlussförderung müssten viele schließen.",
+                  "**🌱 Biomass** – the most expensive technology per kWh (fuel costs money!). The first biogas plants are now "
+                  "leaving support; without follow-up support many would have to close."))
+    b1, b2, b3, b4 = st.columns(4)
+    ans = b1.slider(t("Anschlussförderung für Altanlagen (%)", "Follow-up support for old plants (%)"), 0, 100, 50, 10, key="eeg_f_bans",
+                    help=t("Anteil der Anlagen, die nach 20 Jahren weitere 10 Jahre gefördert werden (Biomassepaket 2025).",
+                           "Share of plants supported for another 10 years after 20 years (biomass package 2025).")) / 100
+    aw_ans = b2.slider(t("Anzulegender Wert Anschluss (ct/kWh)", "Reference value follow-up (ct/kWh)"), 12.0, 24.0, 19.0, 0.5, key="eeg_f_bawa")
+    flex = b3.slider(t("Arbeit nach Flexibilisierung (%)", "Energy after flexibilisation (%)"), 30, 100, 55, 5, key="eeg_f_bflex",
+                     help=t("Flexible Anlagen erzeugen weniger, aber zu teuren Stunden (doppelte Leistung, halbe Arbeit).",
+                            "Flexible plants generate less but at expensive hours (double capacity, half the energy).")) / 100
+    z_b = b4.slider(t("Neue Biomasse (GW/Jahr)", "New biomass (GW/year)"), 0.0, 0.5, 0.1, 0.05, key="eeg_f_zb")
+    aw_b = 18.0
     jahre = list(range(2025, 2046))
-    erg = foerderbedarf(jahre, b_f, {"pv": wf_pv, "wind": wf_w, "off": 0.85, "bio": 1.05},
-                        {"pv": z_pv, "wind": z_w, "off": z_o, "bio": 0.0}, {"pv": aw_pv, "wind": aw_w, "off": aw_o, "bio": 15.0},
-                        2027 if cfd else None, neg_f)
+    erg = foerderbedarf(jahre, b_f, {"pv": wf_pv, "wind": wf_w, "off": 0.85, "bio": 1.05 + 0.25 * (1 - flex)},
+                        {"pv": z_pv, "wind": z_w, "off": z_o, "bio": z_b}, {"pv": aw_pv, "wind": aw_w, "off": aw_o, "bio": aw_b},
+                        2027 if cfd else None, neg_f, ans, aw_ans, flex)
     # 2025 mit dem Börsenpreis 2025 (≈ 85 €/MWh) wie gesetzt; Modell ab 2025
     namen = {"pv": "PV", "wind": t("Wind an Land", "Onshore wind"), "off": t("Wind auf See", "Offshore wind"), "bio": t("Biomasse", "Biomass")}
     fig = go.Figure()
@@ -265,19 +286,21 @@ def reiter():
     _layout(fig, 460, barmode="relative", yaxis=dict(title=t("Mrd € je Jahr", "bn € per year"), range=[min(-5, summe.min() * 1.2), 36]),
             title=t("EEG-Förderbedarf (Differenzkosten)", "EEG support need (differential costs)"))
     st.plotly_chart(fig, width="stretch")
-    m = st.columns(4)
-    m[0].metric(t("Modell 2025", "Model 2025"), f"{_zahl(summe[0], 1)} Mrd €")
-    m[1].metric("2030", f"{_zahl(summe[jahre.index(2030)], 1)} Mrd €")
-    m[2].metric("2035", f"{_zahl(summe[jahre.index(2035)], 1)} Mrd €")
-    m[3].metric(t("Summe 2025–2045", "Total 2025–2045"), f"{_zahl(summe.sum())} Mrd €")
+    anteil_bio = erg["bio"].sum() / max(summe.sum(), 1e-9) * 100
+    m = st.columns(5)
+    m[4].metric(t("davon Biomasse", "of which biomass"), f"{_zahl(anteil_bio)} %")
+    m[0].metric(t("2025 (Mrd €)", "2025 (bn €)"), _zahl(summe[0], 1))
+    m[1].metric(t("2030 (Mrd €)", "2030 (bn €)"), _zahl(summe[jahre.index(2030)], 1))
+    m[2].metric(t("2035 (Mrd €)", "2035 (bn €)"), _zahl(summe[jahre.index(2035)], 1))
+    m[3].metric(t("2025–45 (Mrd €)", "2025–45 (bn €)"), _zahl(summe.sum()))
     st.caption(t(
         "Graue Balken: gerundete Ist-Werte bzw. Schätzungen (Größenordnung nach Übertragungsnetzbetreibern und BMWK; 2020 hoch "
         "wegen niedriger Corona-Preise, 2022 niedrig wegen der hohen Preise in der Energiekrise). Farbige Balken: einfaches "
-        "Kohortenmodell mit Lehrwerten – Anlagen erhalten 20 Jahre die Marktprämie, Biomasse ohne Anschlussförderung. "
+        "Kohortenmodell mit Lehrwerten – Anlagen erhalten 20 Jahre die Marktprämie, Biomasse-Altanlagen wahlweise 10 Jahre Anschlussförderung. "
         "Der Modellwert 2025 trifft die Größenordnung des Ist-Werts (rund 17 Mrd €).",
         "Grey bars: rounded actual values or estimates (order of magnitude after transmission system operators and BMWK; 2020 "
         "high due to low COVID prices, 2022 low due to high prices in the energy crisis). Coloured bars: simple cohort model "
-        "with teaching values – plants receive the premium for 20 years, biomass without follow-up support. The model value "
+        "with teaching values – plants receive the premium for 20 years, old biomass plants optionally 10 years of follow-up support. The model value "
         "for 2025 matches the order of magnitude of the actual value (about 17 bn €)."))
     st.info(t("Probiere: Börsenpreis auf 50 €/MWh senken (mehr Förderbedarf) oder auf 130 €/MWh erhöhen (weniger). Ab etwa "
               "2030 fallen die teuren Solar-Altanlagen heraus – der Bedarf sinkt dann deutlich, wenn neue Anlagen günstig bleiben. "
