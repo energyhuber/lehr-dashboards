@@ -6,6 +6,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
+from plotly.subplots import make_subplots
 import streamlit as st
 import streamlit.components.v1 as components
 
@@ -39,12 +40,39 @@ ANIM_CSS = """<style>
 def animation(cfg: dict) -> None:
     js = (Path(__file__).parent.parent / "anim" / "groessen.js").read_text(encoding="utf-8")
     components.html(ANIM_CSS + '<div id="bar"></div><canvas id="cv"></canvas>'
-                    + "<script>const C = " + json.dumps(cfg) + ";\n" + js + "</script>", height=400 + 90)
+                    + "<script>const C = " + json.dumps(cfg) + ";\n" + js + "</script>", height=400 + 150)
 
 
 def einh(w):
     return next(f"{zahl(w / f, 1 if w / f < 10 else 0)} {e}" for f, e in
                 [(1e9, "GW"), (1e6, "MW"), (1e3, "kW"), (1, "W")] if w >= f)
+
+
+def klimapfad(emiss, nz, start=2025, ende=2100):
+    """Linearer Pfad auf Netto-Null; Erwärmung über TCRE-Faustformel (aus Restbudgets 130 Gt ↔ 1,5 °C, 1.050 Gt ↔ 2 °C)."""
+    jahre = list(range(start + 1, ende + 1))
+    e = [max(emiss * (1 - (y - start) / max(nz - start, 1)), 0.0) for y in jahre]
+    kum = np.cumsum(e)
+    temp = [1.43 + 0.543 * k / 1000 for k in kum]
+    return jahre, e, temp
+
+
+def klima_animation(szen: dict) -> None:
+    stuetz_j = [1850, 1880, 1890, 1900, 1910, 1920, 1930, 1940, 1945, 1950, 1960, 1970, 1976, 1980, 1990, 1998, 2000,
+                2010, 2015, 2016, 2020, 2023, 2024, 2025]
+    stuetz_t = [0.0, -0.05, -0.2, -0.1, -0.3, -0.1, 0.0, 0.3, 0.2, 0.05, 0.2, 0.15, 0.05, 0.4, 0.55, 0.85, 0.7,
+                0.95, 1.1, 1.3, 1.3, 1.48, 1.55, 1.45]
+    jahre = list(range(1850, 2026))
+    werte = [round(float(v), 3) for v in np.interp(jahre, stuetz_j, stuetz_t)]
+    js = (Path(__file__).parent.parent / "anim" / "klima.js").read_text(encoding="utf-8")
+    cfg = dict(jahre=jahre, werte=werte, szen=szen, L=dict(
+        locale="de-DE" if de() else "en-US", nochmal=t("Nochmal", "Replay"), pause="Pause", bis2100=t("bis 2100", "to 2100"),
+        paris=t("Paris-Ziel 1,5 °C", "Paris goal 1.5 °C"), szenario=t("Szenario", "Scenario")))
+    components.html(ANIM_CSS.replace("#bar", "#kbar").replace("height:400px", "height:380px")
+                    + '<div id="kbar"></div><canvas id="kv"></canvas><script>const K = ' + json.dumps(cfg) + ";\n" + js + "</script>",
+                    height=380 + 90)
+    st.caption(t("Warming Stripes nach Ed Hawkins; Werte geglättet aus gerundeten Stützjahren (WMO/Copernicus), keine Einzeljahre.",
+                 "Warming stripes after Ed Hawkins; values smoothed from rounded anchor years (WMO/Copernicus), not individual years."))
 
 
 @st.cache_data
@@ -113,10 +141,10 @@ with tabs[1]:
     an1, an2 = st.tabs([t("⚡ Leistung: wie viele passen hinein?", "⚡ Power: how many fit in?"),
                         t("🔋 Energie: was steckt in …?", "🔋 Energy: what is in …?")])
     with an1:
-        st.caption(t("Klicke auf eine Stufe (oder ⏵ Automatisch): Links füllen sich so viele Objekte der vorigen Stufe "
-                     "auf, wie die Leistung der nächsten ausmacht.",
-                     "Click a level (or ⏵ Auto): on the left, as many objects of the previous level fill up as the "
-                     "next one's power amounts to."))
+        st.caption(t("Wähle oben das kleine und unten das große Objekt (oder ⏵ Automatisch): Links füllen sich so viele "
+                     "kleine Objekte auf, wie die Leistung des großen ausmacht.",
+                     "Pick the small object in the top row and the large one in the bottom row (or ⏵ Auto): on the left, "
+                     "as many small objects fill up as the large one's power amounts to."))
         stufen = [dict(art="herz", name=t("Herz", "heart"), w=1.5),
                   dict(art="kuehl", name=t("Kühlschrank", "fridge"), w=140),
                   dict(art="wasch", name=t("Waschmaschine", "washing machine"), w=2e3),
@@ -128,7 +156,7 @@ with tabs[1]:
             s_["kurz"] = s_["name"]
             s_["txt"] = einh(s_["w"])
         animation(dict(modus="leistung", stufen=stufen, L=dict(
-            locale=LOC, auto=t("Automatisch", "Auto"), gezeigt=t("gezeigt", "showing"), von=t("von", "of"))))
+            locale=LOC, auto=t("Automatisch", "Auto"), links=t("Klein (links):", "Small (left):"), rechts=t("Groß (rechts):", "Large (right):"), gezeigt=t("gezeigt", "showing"), von=t("von", "of"))))
     with an2:
         e_anim = st.select_slider(t("Energiemenge", "Amount of energy"),
                                   options=[1, 10, 60, 1000, 3500], value=10, key="gl_anim_e",
@@ -489,11 +517,12 @@ with tabs[4]:
     richtung = st.segmented_control(t("Richtung", "Direction"), [t("Wärmekraftmaschine", "Heat engine"), t("Wärmepumpe", "Heat pump")],
                                     default=t("Wärmekraftmaschine", "Heat engine"), key="gl_richtung") or t("Wärmekraftmaschine", "Heat engine")
     pumpe = richtung == t("Wärmepumpe", "Heat pump")
+    th_w, tc_w = (min(th, 80), min(tc, 10)) if pumpe else (th, tc)
     b1, b2 = st.columns(2)
     with b1:
-        schema(waermemaschine(th if not pumpe else min(th, 80), tc if not pumpe else min(tc, 10), pumpe=pumpe))
+        schema(waermemaschine(th_w, tc_w, pumpe=pumpe))
     with b2:
-        schema(carnot_ts(th, tc))
+        schema(carnot_ts(th_w, tc_w, pumpe=pumpe))
     if pumpe:
         st.caption(t("Als Wärmepumpe läuft der Prozess rückwärts: Mit Strom wird Umweltwärme auf Heiztemperatur gehoben. "
                      "Gezeigt mit T_H ≤ 80 °C und T_C ≤ 10 °C; COP_C = T_H / (T_H − T_C), real etwa die Hälfte.",
@@ -507,6 +536,16 @@ with tabs[4]:
 # ==============================================================================================
 with tabs[0]:
     st.subheader(t("Klimawandel: Was die Messungen zeigen", "Climate change: what the measurements show"))
+    p_emiss = st.session_state.get("gl_emiss", 42)
+    p_nz = st.session_state.get("gl_nz", 2050)
+    pfad_j, pfad_e, pfad_t = klimapfad(p_emiss, p_nz)
+    st.markdown(t("Jeder Streifen ist ein Jahr, die Farbe zeigt die globale Temperatur (blau = kühl, rot = warm). "
+                  "Mit den Knöpfen geht es weiter bis 2100 – „Dein Pfad“ kommt aus dem CO₂-Rechner weiter unten.",
+                  "Each stripe is one year, the colour shows the global temperature (blue = cool, red = warm). The buttons "
+                  "continue to 2100 – “Your path” comes from the CO₂ calculator further down."))
+    klima_animation({t(f"Dein Pfad (Netto-Null {p_nz})", f"Your path (net zero {p_nz})"): [pfad_j, pfad_t],
+                     t("weiter wie bisher", "current policies"): [list(range(2026, 2101)),
+                                                                  [1.45 + 1.25 * (y - 2025) / 75 for y in range(2026, 2101)]]})
     jahre = [1960, 1965, 1970, 1975, 1980, 1985, 1990, 1995, 2000, 2005, 2010, 2015, 2020, 2023, 2024, 2025]
     co2 = [316.9, 320.0, 325.7, 331.1, 338.8, 346.4, 354.4, 360.8, 369.7, 379.8, 389.9, 401.0, 414.2, 421.1, 424.6, 427.0]
     t_jahre = [1880, 1900, 1920, 1940, 1960, 1980, 1990, 2000, 2010, 2015, 2020, 2023, 2024, 2025]
@@ -542,16 +581,51 @@ with tabs[0]:
                      "World, all greenhouse gases in CO₂ equivalents. Our World in Data / Climate Watch. "
                      "About three quarters come from energy use – mostly fossil."))
     with c2:
-        st.subheader(t("Wie lange reicht das CO₂-Budget?", "How long does the CO₂ budget last?"))
-        budget = st.slider(t("Restbudget ab 2025 (Gt CO₂)", "Remaining budget from 2025 (Gt CO₂)"), 50, 1500, 130, 10, key="gl_budget",
-                           help=t("1,5 °C (50 %): ≈ 130 Gt; 1,7 °C ≈ 525 Gt; 2 °C ≈ 1.050 Gt (Forster et al. 2025).",
-                                  "1.5 °C (50 %): ≈ 130 Gt; 1.7 °C ≈ 525 Gt; 2 °C ≈ 1,050 Gt (Forster et al. 2025)."))
-        emiss = st.slider(t("Weltweiter CO₂-Ausstoß (Gt/Jahr)", "Global CO₂ emissions (Gt/year)"), 10, 50, 42, key="gl_emiss")
-        st.metric(t("Budget aufgebraucht nach", "Budget used up after"), f"{zahl(budget / emiss, 1)} " + t("Jahren", "years"))
-        st.metric(t("Zeit bis null bei linearer Senkung", "Time to zero with a linear cut"),
-                  f"{zahl(2 * budget / emiss, 0)} " + t("Jahre", "years"))
-        st.caption(t("Bei gleichbleibendem Ausstoß ist das 1,5-°C-Budget in rund drei Jahren aufgebraucht.",
-                     "At constant emissions the 1.5 °C budget is used up in about three years."))
+        st.subheader(t("CO₂-Budget: Was ist das?", "CO₂ budget: what is it?"))
+        st.markdown(t(
+            "Die Erwärmung wächst fast **proportional zur Summe** aller jemals ausgestoßenen CO₂-Mengen – grob "
+            "**+0,5 °C je 1.000 Gt CO₂**. Daraus folgt ein **Restbudget**: Wer 1,5 °C einhalten will, darf ab 2025 "
+            "nur noch rund **130 Gt** ausstoßen, für 2 °C rund **1.050 Gt**. Heute sind es rund **42 Gt pro Jahr**.\n\n"
+            "Erst bei **Netto-Null** hört die Erwärmung auf zu steigen. Spiele unten: Wann erreicht die Welt Netto-Null – "
+            "und wie warm wird es dann?",
+            "Warming grows almost **proportionally to the sum** of all CO₂ ever emitted – roughly **+0.5 °C per 1,000 Gt "
+            "CO₂**. This gives a **remaining budget**: to stay at 1.5 °C only about **130 Gt** may be emitted from 2025, "
+            "for 2 °C about **1,050 Gt**. Today it is about **42 Gt per year**.\n\n"
+            "Only at **net zero** does warming stop rising. Play below: when does the world reach net zero – and how "
+            "warm will it be then?"))
+
+    st.subheader(t("Wie warm wird es? Dein Emissionspfad", "How warm will it get? Your emission path"))
+    r1, r2 = st.columns([1, 2.2])
+    with r1:
+        emiss = st.slider(t("Weltweiter CO₂-Ausstoß heute (Gt/Jahr)", "Global CO₂ emissions today (Gt/year)"), 10, 50, 42, key="gl_emiss")
+        nz = st.slider(t("Netto-Null erreicht im Jahr", "Net zero reached in"), 2030, 2100, 2050, 5, key="gl_nz",
+                       help=t("Ausstoß sinkt linear von heute bis zu diesem Jahr auf null.", "Emissions fall linearly from today to zero in this year."))
+    j_, e_, t_ = klimapfad(emiss, nz)
+    kum = float(np.sum(e_))
+    ueber15 = next((y for y, v in zip(j_, t_) if v > 1.5), None)
+    with r2:
+        fig = make_subplots(specs=[[{"secondary_y": True}]])
+        fig.add_bar(x=j_, y=e_, name=t("CO₂-Ausstoß (Gt/Jahr)", "CO₂ emissions (Gt/year)"), marker_color="#95a5a6", opacity=.6)
+        fig.add_scatter(x=j_, y=t_, name=t("Erwärmung (°C, rechts)", "Warming (°C, right)"), line=dict(color="#c0392b", width=4),
+                        secondary_y=True)
+        for v, txt in [(1.5, "1,5 °C" if de() else "1.5 °C"), (2.0, "2 °C")]:
+            fig.add_scatter(x=[j_[0], j_[-1]], y=[v, v], mode="lines", line=dict(color="#2c3e50", dash="dash", width=1),
+                            showlegend=False, secondary_y=True, hoverinfo="skip")
+            fig.add_annotation(x=j_[-1], y=v, yref="y2", text=txt, showarrow=False, xanchor="right", yanchor="bottom")
+        fig.update_yaxes(title_text="Gt CO₂", range=[0, 55], secondary_y=False)
+        fig.update_yaxes(title_text="°C", range=[1.2, 3.0], showgrid=False, secondary_y=True)
+        layout(fig, 340, title=t("Ausstoß und Erwärmung bis 2100", "Emissions and warming until 2100"))
+        st.plotly_chart(fig, width="stretch")
+    m = st.columns(4)
+    m[0].metric(t("CO₂ ab 2025 (Gt)", "CO₂ from 2025 (Gt)"), zahl(kum))
+    m[1].metric(t("Erwärmung bei Netto-Null", "Warming at net zero"), f"{zahl(max(t_), 1)} °C")
+    m[2].metric(t("1,5 °C überschritten", "1.5 °C exceeded"), str(ueber15) if ueber15 else t("nie", "never"))
+    m[3].metric(t("1,5-°C-Budget reicht noch", "1.5 °C budget lasts"), f"{zahl(130 / emiss, 1)} " + t("Jahre", "years"),
+                help=t("bei gleichbleibendem Ausstoß", "at constant emissions"))
+    st.caption(t("Vereinfachte Faustformel: Erwärmung ≈ 1,43 °C + 0,54 °C je 1.000 Gt CO₂ ab 2025 (abgeleitet aus den Restbudgets "
+                 "nach Forster et al. 2025, inkl. anderer Treibhausgase). Die Streifen-Animation oben übernimmt diesen Pfad.",
+                 "Simplified rule of thumb: warming ≈ 1.43 °C + 0.54 °C per 1,000 Gt CO₂ from 2025 (derived from the remaining "
+                 "budgets after Forster et al. 2025, incl. other greenhouse gases). The stripes animation above uses this path."))
 
     st.subheader(t("Fossile Energie: Was spricht dagegen – außer dem Klima?", "Fossil energy: what speaks against it – besides climate?"))
     c1, c2 = st.columns([1, 1.2])

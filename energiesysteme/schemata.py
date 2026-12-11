@@ -751,7 +751,7 @@ def waermemaschine(t_h, t_c, pumpe=False):
         q_c = q_h - w
         s += _pfeil([(200, 262), (200, 222)], q_c * skal, "#3498db")
         s += _pfeil([(360, 170), (252, 170)], max(w * skal, 2), "#f1c40f")
-        s += _pfeil([(200, 124), (200, 72)], q_h * skal, "#e74c3c")
+        s += _pfeil([(200, 124), (200, 104)], q_h * skal, "#e74c3c")
         s += _text(245, 100, f"Q_H = 100 %", anker="start", groesse=13, fett=True, farbe="#c0392b")
         s += _text(372, 152, t("Strom W", "Power W"), anker="start", groesse=13, fett=True, farbe="#b7950b")
         s += _text(372, 169, f"= {w:.0f} %", anker="start", groesse=13, fett=True, farbe="#b7950b")
@@ -766,33 +766,50 @@ def _tief(s):
     return re.sub(r"([A-Za-zη])_(\w+)", r'\1<tspan baseline-shift="sub" font-size="75%">\2</tspan>', s)
 
 
-def carnot_ts(t_h, t_c):
-    """T-s-Diagramm des Carnot-Prozesses mit umlaufendem Zustandspunkt (SMIL) und markierten Flächen."""
+def carnot_ts(t_h, t_c, pumpe=False):
+    """T-s-Diagramm des Carnot-Prozesses mit umlaufendem Zustandspunkt (SMIL) und markierten Flächen.
+
+    pumpe=False: rechtsdrehender Kreisprozess (Wärmekraftmaschine), pumpe=True: linksdrehend (Wärmepumpe)."""
     th, tc = t_h + 273.15, t_c + 273.15
-    x0, x1, yb, yt = 90, 330, 290, 30
+    x0, x1, yb, yt = 150, 350, 290, 30
     tmax = max(th * 1.1, 400)
     y = lambda T: yb - (yb - yt) * T / tmax
     yh, yc = y(th), y(tc)
-    s = '<rect width="460" height="340" fill="#fbfcfc"/>'
-    s += f'<line x1="60" y1="{yb}" x2="420" y2="{yb}" stroke="{DUNKEL}" stroke-width="2"/><line x1="60" y1="{yb}" x2="60" y2="18" stroke="{DUNKEL}" stroke-width="2"/>'
-    s += _text(425, yb + 18, "s", groesse=14, fett=True) + _text(48, 24, "T", groesse=14, fett=True)
+    xm = (x0 + x1) / 2
+    s = '<rect width="500" height="340" fill="#fbfcfc"/>'
+    s += f'<line x1="60" y1="{yb}" x2="470" y2="{yb}" stroke="{DUNKEL}" stroke-width="2"/><line x1="60" y1="{yb}" x2="60" y2="18" stroke="{DUNKEL}" stroke-width="2"/>'
+    s += _text(478, yb + 18, "s", groesse=14, fett=True) + _text(48, 24, "T", groesse=14, fett=True)
     s += f'<rect x="{x0}" y="{yc}" width="{x1 - x0}" height="{yb - yc}" fill="#aed6f1" opacity=".7"/>'
     s += f'<rect x="{x0}" y="{yh}" width="{x1 - x0}" height="{yc - yh}" fill="#f9e79f"/>'
     s += f'<rect x="{x0}" y="{yh}" width="{x1 - x0}" height="{yc - yh}" fill="none" stroke="{DUNKEL}" stroke-width="3"/>'
-    s += _text((x0 + x1) / 2, (yh + yc) / 2 + 5, t("Arbeit W", "Work W"), groesse=14, fett=True, farbe="#7d6608")
-    s += _text((x0 + x1) / 2, (yc + yb) / 2 + 5, t("Abwärme Q_ab", "Waste heat Q_out"), groesse=13, fett=True, farbe="#1b4f72")
     s += f'<line x1="55" y1="{yh}" x2="{x0}" y2="{yh}" stroke="#c0392b" stroke-dasharray="4 3"/>' + _text(52, yh + 4, "T_H", anker="end", groesse=12, farbe="#c0392b")
     s += f'<line x1="55" y1="{yc}" x2="{x0}" y2="{yc}" stroke="#2471a3" stroke-dasharray="4 3"/>' + _text(52, yc + 4, "T_C", anker="end", groesse=12, farbe="#2471a3")
-    for n, (px, py) in enumerate([(x0, yh), (x1, yh), (x1, yc), (x0, yc)], 1):
+    if not pumpe:
+        punkte = [(x0, yh), (x1, yh), (x1, yc), (x0, yc)]                  # im Uhrzeigersinn
+        s += _text(xm, (yh + yc) / 2 + 5, t("Arbeit W (gewonnen)", "Work W (gained)"), groesse=14, fett=True, farbe="#7d6608")
+        s += _text(xm, (yc + yb) / 2 + 5, t("Abwärme Q_ab", "Waste heat Q_out"), groesse=13, fett=True, farbe="#1b4f72")
+        s += _text(xm, yh - 8, t("1→2 Wärme zu bei T_H", "1→2 heat in at T_H"), groesse=11, farbe="#c0392b")
+        rechts, links = (t("2→3 Entspannung", "2→3 expansion"), t("(Turbine)", "(turbine)")), (t("4→1 Verdichtung", "4→1 compression"), t("(Pumpe)", "(pump)"))
+        unten = t("3→4 Wärme ab bei T_C", "3→4 heat out at T_C")
+        formel = t("η_C = gelb / (gelb + blau) = 1 − T_C / T_H", "η_C = yellow / (yellow + blue) = 1 − T_C / T_H")
+        dreh = t("↻ rechtsdrehend", "↻ clockwise")
+    else:
+        punkte = [(x0, yc), (x1, yc), (x1, yh), (x0, yh)]                  # gegen den Uhrzeigersinn
+        s += _text(xm, (yh + yc) / 2 + 5, t("Strom W (zugeführt)", "Power W (supplied)"), groesse=14, fett=True, farbe="#7d6608")
+        s += _text(xm, (yc + yb) / 2 + 5, t("Umweltwärme Q_C", "Ambient heat Q_C"), groesse=13, fett=True, farbe="#1b4f72")
+        s += _text(xm, yh - 8, t("3→4 Heizwärme ab bei T_H", "3→4 heating heat out at T_H"), groesse=11, farbe="#c0392b")
+        rechts, links = (t("2→3 Verdichtung", "2→3 compression"), t("(Verdichter)", "(compressor)")), (t("4→1 Entspannung", "4→1 expansion"), t("(Ventil)", "(valve)"))
+        unten = t("1→2 Umweltwärme auf bei T_C", "1→2 ambient heat in at T_C")
+        formel = t("COP_C = (gelb + blau) / gelb = T_H / (T_H − T_C)", "COP_C = (yellow + blue) / yellow = T_H / (T_H − T_C)")
+        dreh = t("↺ linksdrehend", "↺ counter-clockwise")
+    for n, (px, py) in enumerate(punkte, 1):
         s += _zustand(px, py, str(n))
-    s += _text((x0 + x1) / 2, yh - 8, t("1→2 Wärme zu bei T_H (isotherm)", "1→2 heat in at T_H (isothermal)"), groesse=11, farbe="#c0392b")
-    s += _text(x1 + 8, (yh + yc) / 2, t("2→3 Entspannung", "2→3 expansion"), anker="start", groesse=11)
-    s += _text(x1 + 8, (yh + yc) / 2 + 14, t("(adiabat)", "(adiabatic)"), anker="start", groesse=11)
-    s += _text((x0 + x1) / 2, yc + 16, t("3→4 Wärme ab bei T_C", "3→4 heat out at T_C"), groesse=11, farbe="#1b4f72")
-    s += _text(x0 - 8, (yh + yc) / 2, t("4→1", "4→1"), anker="end", groesse=11)
-    s += _text(x0 - 8, (yh + yc) / 2 + 14, t("Verdichtung", "compression"), anker="end", groesse=11)
-    pfad = f"M {x0} {yh} H {x1} V {yc} H {x0} Z"
+    s += _text(x1 + 10, (yh + yc) / 2, rechts[0], anker="start", groesse=11) + _text(x1 + 10, (yh + yc) / 2 + 14, rechts[1], anker="start", groesse=11)
+    s += _text(x0 - 10, (yh + yc) / 2, links[0], anker="end", groesse=11) + _text(x0 - 10, (yh + yc) / 2 + 14, links[1], anker="end", groesse=11)
+    s += _text(xm, yc + 16, unten, groesse=11, farbe="#1b4f72")
+    s += _text(470, 30, dreh, anker="end", groesse=13, fett=True)
+    pfad = "M " + " L ".join(f"{px} {py}" for px, py in punkte) + " Z"
     s += (f'<circle r="8" fill="#e74c3c" stroke="#fff" stroke-width="2">'
           f'<animateMotion dur="6s" repeatCount="indefinite" path="{pfad}"/></circle>')
-    s += _text(230, 330, t("η_C = Fläche gelb / (gelb + blau) = 1 − T_C / T_H", "η_C = yellow area / (yellow + blue) = 1 − T_C / T_H"), groesse=12, fett=True)
-    return _svg(_tief(s), 460, 340)
+    s += _text(250, 330, formel, groesse=12, fett=True)
+    return _svg(_tief(s), 500, 340)

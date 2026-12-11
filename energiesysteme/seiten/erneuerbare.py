@@ -3,6 +3,7 @@
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
+from plotly.subplots import make_subplots
 import streamlit as st
 
 from kurs import de, t
@@ -94,6 +95,62 @@ with tabs[0]:
 # ==============================================================================================
 with tabs[1]:
     schema(csp())
+    st.subheader(t("Der Trick ist der Speicher: Solarstrom nach Sonnenuntergang", "The trick is the storage: solar power after sunset"))
+    st.markdown(t("Das Spiegelfeld ist **größer** gebaut, als die Turbine braucht (**Solar Multiple** > 1). Der Überschuss am Mittag "
+                  "lädt den **Salzspeicher** (heißer Tank ≈ 565 °C) – abends und nachts läuft die Turbine aus dem Speicher weiter. "
+                  "Wärme speichern ist viel billiger als Strom speichern.",
+                  "The mirror field is built **larger** than the turbine needs (**solar multiple** > 1). The surplus at noon charges "
+                  "the **salt storage** (hot tank ≈ 565 °C) – in the evening and at night the turbine keeps running from storage. "
+                  "Storing heat is much cheaper than storing electricity."))
+    s1, s2 = st.columns([1, 2.3])
+    with s1:
+        sp_h = st.slider(t("Speichergröße (Volllaststunden)", "Storage size (full-load hours)"), 0, 16, 8, key="er_csp_sp")
+        sm = st.slider(t("Solar Multiple (Feldgröße / Turbine)", "Solar multiple (field size / turbine)"), 1.0, 3.5, 2.2, 0.1, key="er_csp_sm")
+        tage = st.radio(t("Wetter", "Weather"), [t("2 Sonnentage", "2 sunny days"), t("Sonne, dann Wolken", "sun, then clouds")],
+                        key="er_csp_wetter", horizontal=True)
+    std = np.arange(48)
+    sonne = np.clip(np.sin((std % 24 - 6) / 13 * np.pi), 0, None) ** 1.2          # Profil 6–19 Uhr
+    if tage != t("2 Sonnentage", "2 sunny days"):
+        sonne[24:] *= 0.35
+    waerme = sonne * sm                                                          # thermisch, in Turbinen-Volllast-Einheiten
+    soc, strom, soc_v, dump = 0.0, [], [], []
+    for q in waerme:
+        direkt = min(q, 1.0)
+        rest = q - direkt
+        laden = min(rest, sp_h - soc)
+        soc += laden
+        entladen = min(1.0 - direkt, soc)
+        soc -= entladen
+        strom.append(direkt + entladen)
+        soc_v.append(soc)
+        dump.append(rest - laden)
+    strom, soc_v, dump = np.array(strom), np.array(soc_v), np.array(dump)
+    with s2:
+        fig = make_subplots(specs=[[{"secondary_y": True}]])
+        fig.add_scatter(x=std, y=waerme, name=t("Wärme vom Spiegelfeld", "Heat from mirror field"), line=dict(color="#f39c12", width=1),
+                        fill="tozeroy", fillcolor="rgba(243,156,18,.2)")
+        fig.add_scatter(x=std, y=np.minimum(sonne, 1.0), name=t("PV gleicher Leistung", "PV of same capacity"), line=dict(color="#7f8c8d", dash="dot"))
+        fig.add_scatter(x=std, y=strom, name=t("Strom aus CSP", "Power from CSP"), line=dict(color="#c0392b", width=3))
+        fig.add_bar(x=std, y=soc_v, name=t("Speicherfüllstand (h, rechts)", "Storage level (h, right)"), marker_color="rgba(142,68,173,.35)",
+                    secondary_y=True)
+        fig.update_yaxes(title_text=t("Leistung (Turbine = 1)", "Power (turbine = 1)"), range=[0, max(3.6, sm * 1.05)], secondary_y=False)
+        fig.update_yaxes(title_text=t("Speicher (h)", "Storage (h)"), range=[0, max(sp_h, 1) * 1.1], showgrid=False, secondary_y=True)
+        fig.update_xaxes(title_text=t("Stunde", "Hour"), tickvals=[0, 6, 12, 18, 24, 30, 36, 42, 48],
+                         ticktext=["0", "6", "12", "18", "0", "6", "12", "18", "24"])
+        fig.update_layout(height=360, margin=dict(l=10, r=10, t=40, b=10), legend=dict(orientation="h", y=-0.25),
+                          title=t("Zwei Tage: Sonne, Speicher, Strom", "Two days: sun, storage, power"))
+        st.plotly_chart(fig, width="stretch")
+    m = st.columns(4)
+    m[0].metric(t("Betriebsstunden CSP", "CSP operating hours"), f"{int((strom > 0.05).sum())} / 48 h")
+    m[1].metric(t("Betriebsstunden PV", "PV operating hours"), f"{int((sonne > 0.05).sum())} / 48 h")
+    m[2].metric(t("Strom nach 20 Uhr", "Power after 8 pm"), f"{zahl(strom[(std % 24 >= 20) | (std % 24 < 6)].sum(), 1)} h")
+    m[3].metric(t("Verworfene Wärme", "Dumped heat"), f"{zahl(dump.sum() / max(waerme.sum(), 1e-9) * 100)} %",
+                help=t("Speicher voll – Spiegel werden aus dem Fokus gedreht.", "Storage full – mirrors are defocused."))
+    st.caption(t("Probiere: Speicher auf 0 → CSP verhält sich wie PV. Großes Feld ohne Speicher → viel Wärme geht verloren. "
+                 "Feld und Speicher passen zusammen: Solar Multiple ≈ 2–3 mit 8–15 h Speicher (z. B. Noor III, Marokko).",
+                 "Try: storage at 0 → CSP behaves like PV. Large field without storage → much heat is lost. Field and storage "
+                 "go together: solar multiple ≈ 2–3 with 8–15 h storage (e.g. Noor III, Morocco)."))
+
     st.subheader(t("Übung: Parabolrinnenkraftwerk – wie viel Spiegelfläche?", "Exercise: parabolic trough plant – how much mirror area?"))
     st.markdown(t("Spiegel bündeln die **Direktstrahlung** auf ein Absorberrohr, ein Thermoöl wird auf rund 400 °C erhitzt und "
                   "treibt über einen Dampfkreislauf eine Turbine an. Mit **thermischem Speicher** (Salzschmelze) läuft das "

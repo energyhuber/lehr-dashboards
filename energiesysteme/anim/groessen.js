@@ -35,14 +35,20 @@
 
   // ------------------------------------------------------------------------------------------------ (a) Leistung
   if (C.modus === 'leistung') {
-    const S = C.stufen; let k = 1, t0 = performance.now(), auto = false, autoT = 0;
-    const knoepfe = S.map((s, i) => i ? btn(s.kurz, () => { k = i; t0 = performance.now(); auto = false; mark(); }) : null).filter(Boolean);
-    btn('⏵ ' + C.L.auto, () => { auto = !auto; autoT = performance.now(); });
-    function mark() { knoepfe.forEach((b, i) => b.classList.toggle('on', i + 1 === k)); }
+    const S = C.stufen; let ia = 0, ib = 1, t0 = performance.now(), auto = false, autoT = 0;
+    function zeile(titel) { const z = document.createElement('div'); z.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;align-items:center;width:100%';
+      const l = document.createElement('b'); l.textContent = titel; l.style.minWidth = '110px'; z.appendChild(l); bar.appendChild(z); return z; }
+    function knopf(z, txt, fn) { const b = document.createElement('button'); b.textContent = txt; b.onclick = () => fn(b); z.appendChild(b); return b; }
+    const zl = zeile(C.L.links || 'Links:'), zr = zeile(C.L.rechts || 'Rechts:');
+    const kl = S.map((s, i) => knopf(zl, s.kurz, () => { ia = i; if (ib <= ia) ib = Math.min(ia + 1, S.length - 1); if (ia >= ib) ia = ib - 1; neu(); }));
+    const kr = S.map((s, i) => knopf(zr, s.kurz, () => { ib = i; if (ia >= ib) ia = Math.max(ib - 1, 0); if (ib <= ia) ib = ia + 1; neu(); }));
+    knopf(zr, '⏵ ' + C.L.auto, () => { auto = !auto; autoT = performance.now(); });
+    function neu() { t0 = performance.now(); auto = false; mark(); }
+    function mark() { kl.forEach((b, i) => b.classList.toggle('on', i === ia)); kr.forEach((b, i) => b.classList.toggle('on', i === ib)); }
     mark();
     function frame(now) {
-      if (auto && now - autoT > 4200) { k = k % (S.length - 1) + 1; t0 = now; autoT = now; mark(); }
-      const a = S[k - 1], b = S[k], n = b.w / a.w, f = Math.min(1, (now - t0) / 2500);
+      if (auto && now - autoT > 4200) { ib = ib % (S.length - 1) + 1; ia = ib - 1; t0 = now; autoT = now; mark(); }
+      const a = S[ia], b = S[ib], n = b.w / a.w, f = Math.min(1, (now - t0) / 2500);
       ctx.fillStyle = '#f8f9fa'; ctx.fillRect(0, 0, W, H);
       // linke Hälfte: n kleine Symbole des vorherigen Objekts füllen sich auf
       const links = W * 0.55, zeigen = Math.min(n, 400), spalten = Math.ceil(Math.sqrt(zeigen * links / (H - 90))),

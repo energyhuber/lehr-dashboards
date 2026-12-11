@@ -11,6 +11,7 @@ import streamlit as st
 from kurs import de, t
 from quiz import selbsttest
 from eeg import reiter as eeg_reiter
+from marktdesign import reiter as md_reiter, ueberblick as md_ueberblick
 from oeko import PARK, PREISE_MARKT, dispatch, marktwert, merit_order, profile_laden
 
 
@@ -165,7 +166,7 @@ tabs = st.tabs([t("🛒 Angebot & Nachfrage", "🛒 Supply & demand"),
                 t("📅 Dispatch-Simulation", "📅 Dispatch simulation"),
                 t("📉 Marktwert von Wind & PV", "📉 Market value of wind & PV"),
                 t("💶 EEG-Förderung", "💶 EEG support"),
-                t("🗓️ Marktdesign & Quiz", "🗓️ Market design & quiz")])
+                t("🗓️ Marktdesign", "🗓️ Market design")])
 
 # ==============================================================================================
 # 1  Angebot & Nachfrage
@@ -756,10 +757,12 @@ with tabs[5]:
     eeg_reiter()
 
 # ==============================================================================================
-# 7  Marktdesign & Quiz
+# 7  Marktdesign
 # ==============================================================================================
 with tabs[6]:
-    st.subheader(t("Vom Terminmarkt bis zur Regelenergie", "From futures to balancing"))
+    st.subheader(t("Marktdesign: ein Überblick", "Market design: an overview"))
+    md_ueberblick()
+    st.markdown(t("**Wann wird gehandelt?** Vom Terminmarkt bis zur Regelenergie", "**When is it traded?** From futures to balancing"))
     fig = go.Figure()
     maerkte = [
         (t("Terminmarkt (EEX)", "Futures market (EEX)"), -24 * 365 * 3, -24 * 2, "#8e44ad",
@@ -790,18 +793,7 @@ with tabs[6]:
     st.plotly_chart(fig, width="stretch")
     st.markdown("\n".join(f"- **{m[0]}:** {m[4]}" for m in maerkte[1:]))
 
-    c1, c2 = st.columns(2)
-    with c1:
-        st.markdown(t(
-            "**Energy-Only-Markt:** Gehandelt wird nur Energie (MWh), keine vorgehaltene Leistung. Der Preis muss in "
-            "Knappheitsstunden hoch genug steigen, damit auch selten laufende Kraftwerke ihre Fixkosten verdienen.\n\n"
-            "**Gebotszonen:** Innerhalb einer Zone (Deutschland–Luxemburg, seit 2018 ohne Österreich) wird gehandelt, "
-            "als wäre das Netz eine **Kupferplatte** – ein Preis für alle, egal wo erzeugt oder verbraucht wird.",
-            "**Energy-only market:** only energy (MWh) is traded, not capacity held in reserve. In scarcity hours the "
-            "price must rise high enough for rarely running plants to earn their fixed costs.\n\n"
-            "**Bidding zones:** within a zone (Germany–Luxembourg, without Austria since 2018) trading happens as if "
-            "the grid were a **copper plate** – one price for everyone, wherever power is generated or consumed."))
-    with c2:
+    with st.expander(t("Redispatch und Regelenergie kurz erklärt", "Redispatch and balancing in brief")):
         st.markdown(t(
             "**Redispatch:** Das Marktergebnis der Kupferplatte ist physikalisch oft nicht machbar – Windstrom aus dem "
             "Norden kommt wegen Netzengpässen nicht in den Süden. Die Netzbetreiber regeln dann *vor* dem Engpass "
@@ -813,8 +805,5 @@ with tabs[6]:
             "bottleneck, ramp up *behind* it and reimburse the costs.\n\n"
             "**Balancing:** plant outages and forecast errors make the frequency deviate from 50 Hz. Primary, secondary "
             "and tertiary reserves correct this within seconds to minutes."))
-
     st.divider()
-    st.subheader(t("Quiz: Selbstkontrolle", "Quiz: self-check"))
-    st.page_link("seiten/quiz.py", label=t("Zum Live-Quiz und allen Fragen", "To the live quiz and all questions"), icon="🎯")
-    selbsttest(["strommaerkte"], key="s_quiz")
+    md_reiter()
