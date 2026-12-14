@@ -90,6 +90,65 @@ with tabs[0]:
              t(f"Gas: {zahl(solar)} kWh / {zahl(eta_k, 2)} = {zahl(solar / eta_k)} kWh", f"Gas: {solar:,.0f} kWh / {eta_k:.2f} = "
                f"{solar / eta_k:,.0f} kWh")])
 
+    st.divider()
+    st.subheader(t("Warum im Winter so wenig? Kollektorkennlinie", "Why so little in winter? Collector efficiency curve"))
+    st.latex(r"\eta = \eta_0 - a_1 \frac{\Delta T}{G} - a_2 \frac{\Delta T^2}{G}")
+    c1, c2 = st.columns([1, 2])
+    with c1:
+        g_st = st.slider(t("Einstrahlung G (W/m²)", "Irradiance G (W/m²)"), 100, 1000, 800, 50, key="er_g")
+        dt_st = st.slider(t("Kollektor wärmer als Umgebung ΔT (K)", "Collector above ambient ΔT (K)"), 0, 120, 40, 5, key="er_dt")
+        st.caption(t("Optischer Wirkungsgrad η₀: so viel Licht wird zu Wärme. a₁, a₂: Wärmeverluste – je heißer der Kollektor "
+                     "und je schwächer die Sonne, desto mehr geht verloren.",
+                     "Optical efficiency η₀: share of light turned into heat. a₁, a₂: heat losses – the hotter the collector "
+                     "and the weaker the sun, the more is lost."))
+    KOLL = {t("Flachkollektor", "Flat-plate"): (0.80, 3.5, 0.015, "#e67e22"),
+            t("Vakuumröhre", "Evacuated tube"): (0.70, 1.2, 0.008, "#2e86c1"),
+            t("Schwimmbadabsorber (unverglast)", "Pool absorber (unglazed)"): (0.90, 15.0, 0.0, "#27ae60")}
+    xs = np.linspace(0, 150, 151)
+    with c2:
+        fig = go.Figure()
+        for (nm, (e0, a1_, a2_, farbe)), pos in zip(KOLL.items(), ["bottom left", "top right", "top right"]):
+            eta = np.clip(e0 - a1_ * xs / g_st - a2_ * xs ** 2 / g_st, 0, None)
+            fig.add_trace(go.Scatter(x=xs, y=eta * 100, name=nm, line=dict(color=farbe, width=3)))
+            e_p = max(0, e0 - a1_ * dt_st / g_st - a2_ * dt_st ** 2 / g_st)
+            fig.add_trace(go.Scatter(x=[dt_st], y=[e_p * 100], mode="markers+text", text=[f"{e_p * 100:.0f} %"],
+                                     textposition=pos, marker=dict(size=11, color=farbe), showlegend=False))
+        for x, txt in [(10, t("Pool", "Pool")), (35, t("Warmwasser", "Hot water")), (60, t("Heizung", "Heating")),
+                       (110, t("Prozesswärme", "Process heat"))]:
+            fig.add_vline(x=x, line=dict(color="#bbb", dash="dot"))
+            fig.add_annotation(x=x, y=98, text=txt, showarrow=False, font=dict(size=11, color="#566573"))
+        layout(fig, 380, xaxis_title="ΔT (K)", yaxis=dict(title=t("Wirkungsgrad (%)", "Efficiency (%)"), range=[0, 100]))
+        st.plotly_chart(fig, width="stretch")
+    st.caption(t("Typische Kennwerte. Probier G = 200 W/m² (trüber Wintertag) und ΔT = 50 K: Der Flachkollektor liefert kaum "
+                 "noch etwas, die Vakuumröhre schon. Nach Quaschning (2019), Kap. 6.",
+                 "Typical parameters. Try G = 200 W/m² (dull winter day) and ΔT = 50 K: the flat-plate collector delivers "
+                 "almost nothing, the evacuated tube still does. After Quaschning (2019), ch. 6."))
+
+    st.subheader(t("Solarer Deckungsanteil über das Jahr", "Solar fraction over the year"))
+    MON = [0.022, 0.040, 0.075, 0.110, 0.135, 0.140, 0.145, 0.125, 0.090, 0.060, 0.032, 0.026]
+    monate = [t(m_de, m_en) for m_de, m_en in zip(
+        "Jan Feb Mär Apr Mai Jun Jul Aug Sep Okt Nov Dez".split(), "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split())]
+    bedarf_m = np.full(12, q_jahr / 12)
+    solar_m = np.minimum(np.array(MON) / sum(MON) * flaeche * ertrag, bedarf_m)
+    fig = go.Figure()
+    fig.add_trace(go.Bar(x=monate, y=solar_m, name=t("Solar", "Solar"), marker_color="#f2b705"))
+    fig.add_trace(go.Bar(x=monate, y=bedarf_m - solar_m, name=t("Kessel", "Boiler"), marker_color="#e67e22"))
+    layout(fig, 330, barmode="stack", yaxis_title=t("Warmwasser (kWh/Monat)", "Hot water (kWh/month)"))
+    st.plotly_chart(fig, width="stretch")
+    m = st.columns(3)
+    m[0].metric(t("Deckung übers Jahr (Monatsbilanz)", "Annual solar fraction (monthly balance)"), f"{zahl(solar_m.sum() / q_jahr * 100)} %",
+                delta=f"{zahl(solar_m.sum() / q_jahr * 100 - solar / q_jahr * 100)} %-Pkt.", delta_color="off",
+                help=t("Gegenüber der einfachen Jahresrechnung oben: Im Sommer gibt es mehr Wärme, als gebraucht wird.",
+                       "Compared with the simple annual calculation above: in summer there is more heat than needed."))
+    m[1].metric(t("Juli", "July"), f"{zahl(solar_m[6] / bedarf_m[6] * 100)} %")
+    m[2].metric(t("Dezember", "December"), f"{zahl(solar_m[11] / bedarf_m[11] * 100)} %")
+    st.caption(t("Im Sommer läuft der Speicher über, im Winter fehlt Sonne. Doppelte Kollektorfläche bringt deshalb nicht doppelte "
+                 "Deckung – üblich sind in Deutschland 50–60 % beim Warmwasser. Monatsverteilung des Ertrags: typische Werte "
+                 "für Süddeutschland.",
+                 "In summer the tank overflows, in winter there is no sun. Doubling the collector area therefore does not "
+                 "double the fraction – 50–60 % for hot water is typical in Germany. Monthly yield distribution: typical "
+                 "values for southern Germany."))
+
 # ==============================================================================================
 # 2  CSP
 # ==============================================================================================
@@ -330,6 +389,50 @@ with tabs[4]:
                  "Fachverband Biogas, industry figures 2025. Installed capacity is about twice the continuous output – plants "
                  "can deliver more at high residual load. Heat use and choice of substrate (manure instead of maize) decide on "
                  "efficiency and climate impact."))
+
+    st.divider()
+    c1, c2 = st.columns(2)
+    with c1:
+        st.subheader(t("Brennholz: erst trocknen, dann heizen", "Firewood: dry first, then burn"))
+        w = st.slider(t("Wassergehalt w (%)", "Water content w (%)"), 0, 60, 20, key="er_w") / 100
+        ws = np.linspace(0, 0.6, 61)
+        hu = 5.0 * (1 - ws) - 0.68 * ws            # kWh/kg; 0,68 kWh/kg Verdampfungswärme
+        fig = go.Figure(go.Scatter(x=ws * 100, y=hu, line=dict(color="#8d6e63", width=3), showlegend=False))
+        hu_w = 5.0 * (1 - w) - 0.68 * w
+        fig.add_trace(go.Scatter(x=[w * 100], y=[hu_w], mode="markers+text", text=[f"{zahl(hu_w, 2)} kWh/kg"],
+                                 textposition="top right", marker=dict(size=13, color="#5d4037"), showlegend=False))
+        for x, txt in [(10, t("ofentrocken<br>gelagert", "kiln-dried<br>stored")), (20, t("2 Jahre<br>luftgetrocknet", "air-dried<br>2 years")),
+                       (50, t("frisch<br>geschlagen", "freshly<br>cut"))]:
+            fig.add_annotation(x=x, y=0.6, text=txt, showarrow=False, font=dict(size=11, color="#566573"))
+        layout(fig, 340, xaxis_title=t("Wassergehalt (%)", "Water content (%)"),
+               yaxis=dict(title=t("Heizwert (kWh/kg)", "Heating value (kWh/kg)"), range=[0, 5.5]))
+        st.plotly_chart(fig, width="stretch")
+        st.caption(t("H_u = H_u0 · (1 − w) − 0,68 kWh/kg · w, mit H_u0 ≈ 5 kWh/kg für trockenes Holz. Das Wasser muss erst "
+                     "verdampfen – frisches Holz liefert weniger als die Hälfte. Nach Quaschning (2019), Kap. 12.",
+                     "H_u = H_u0 · (1 − w) − 0.68 kWh/kg · w, with H_u0 ≈ 5 kWh/kg for dry wood. The water has to evaporate "
+                     "first – fresh wood delivers less than half. After Quaschning (2019), ch. 12."))
+    with c2:
+        st.subheader(t("Wie weit fährt ein Auto mit 1 Hektar?", "How far does a car go on 1 hectare?"))
+        # Kraftstoff je ha in Liter Dieseläquivalent (FNR), PV: Freifläche ≈ 1.000 MWh/ha·a
+        HA = [(t("Pflanzenöl (Raps)", "Vegetable oil (rapeseed)"), 1480, "#c5e1a5"),
+              (t("Biodiesel (Raps)", "Biodiesel (rapeseed)"), 1550, "#aed581"),
+              (t("Bioethanol (Weizen)", "Bioethanol (wheat)"), 1660, "#9ccc65"),
+              (t("BtL (synthetisch)", "BtL (synthetic)"), 4030, "#7cb342"),
+              (t("Biomethan (Mais)", "Biomethane (maize)"), 4970, "#558b2f")]
+        verbr = st.slider(t("Verbrenner (l/100 km)", "Combustion car (l/100 km)"), 4.0, 9.0, 6.0, 0.5, key="er_lkm")
+        ev_v = st.slider(t("E-Auto (kWh/100 km)", "EV (kWh/100 km)"), 12, 25, 18, key="er_evkm")
+        km = [(nm, l / verbr * 100, f) for nm, l, f in HA] + [(t("PV-Freifläche → E-Auto", "Ground-mounted PV → EV"),
+                                                              1_000_000 / ev_v * 100, "#f2b705")]
+        fig = go.Figure(go.Bar(y=[k[0] for k in km], x=[k[1] / 1000 for k in km], orientation="h",
+                               marker_color=[k[2] for k in km], text=[f"{zahl(k[1] / 1000)} Tsd. km" if de() else f"{k[1] / 1000:,.0f}k km" for k in km],
+                               textposition="outside", cliponaxis=False))
+        layout(fig, 340, xaxis=dict(title=t("Tausend km pro Hektar und Jahr", "thousand km per hectare and year")),
+               yaxis=dict(autorange="reversed"))
+        st.plotly_chart(fig, width="stretch")
+        st.caption(t(f"Die PV-Fläche bringt das E-Auto rund {zahl(km[-1][1] / km[1][1])}-mal so weit wie Biodiesel vom selben Acker. "
+                     "Kraftstofferträge: FNR, nach Quaschning (2019), Abb. 12.20; PV ≈ 1.000 MWh je ha und Jahr.",
+                     f"PV land takes the EV about {km[-1][1] / km[1][1]:.0f} times as far as biodiesel from the same field. "
+                     "Fuel yields: FNR, after Quaschning (2019), fig. 12.20; PV ≈ 1,000 MWh per ha and year."))
 
 # ==============================================================================================
 # 6  Geothermie

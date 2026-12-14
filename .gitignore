@@ -2,3 +2,6 @@ __pycache__/
 *.pyc
 .streamlit/secrets.toml
 .venv/
+
+# Literatur (urheberrechtlich geschuetzt, nur lokal)
+literatur/

@@ -123,46 +123,83 @@ def transport(wind, last_sued, kreise, ausfall):
                 n1_ok=wunsch <= GW_JE_KREIS * (kreise - 1), je_kreis=fluss / aktiv if aktiv else 0.0)
 
 
+def _trafo(cx, cy, oben, unten, dx=0):
+    """Umspannwerk: Zaun, zwei überlappende Wicklungskreise, Spannungen darunter."""
+    return (f'<rect x="{cx - 34}" y="{cy - 30}" width="68" height="60" rx="6" fill="#f4f6f7" stroke="#95a5a6" '
+            f'stroke-width="1.5" stroke-dasharray="4 3"/>'
+            f'<circle cx="{cx - 9}" cy="{cy}" r="15" fill="none" stroke="{DUNKEL}" stroke-width="2.5"/>'
+            f'<circle cx="{cx + 9}" cy="{cy}" r="15" fill="none" stroke="#c0392b" stroke-width="2.5"/>'
+            + _text(cx + dx, cy - 52, oben, groesse=12, fett=True) + _text(cx + dx, cy - 38, unten, groesse=11, farbe="#566573"))
+
+
+def _pylon(x, ys, basis):
+    top = min(ys) - 14
+    s = (f'<path d="M {x - 16} {basis} L {x - 4} {top} L {x + 4} {top} L {x + 16} {basis} '
+         f'M {x - 12} {basis - 30} L {x + 9} {top + 30} M {x + 12} {basis - 30} L {x - 9} {top + 30}" '
+         f'fill="none" stroke="#b2babb" stroke-width="2"/>')
+    for y in ys:
+        s += f'<line x1="{x - 22}" y1="{y}" x2="{x + 22}" y2="{y}" stroke="#b2babb" stroke-width="2"/>'
+    return s
+
+
 def leitung_svg(e, kreise, ausfall, fmt, namen):
-    """Nord (Wind) links, Süd (Stadt + Gaskraftwerk) rechts, dazwischen parallele 380-kV-Stromkreise."""
-    s = ""
-    # Norden: Windräder
-    for i, (x, h) in enumerate([(30, 70), (88, 88), (146, 70)]):
-        s += (f'<line x1="{x}" y1="215" x2="{x}" y2="{215 - h}" stroke="#7f8c8d" stroke-width="3"/>'
-              f'<g transform="translate({x},{215 - h})"><g class="rotor" style="animation:skrot {1.4 + 0.3 * i}s linear infinite">'
+    """A → B: Windpark – Umspannwerk hoch – 380-kV-Stromkreise – Umspannwerk runter – Stadt; Gaskraftwerk im Süden."""
+    s, basis = "", 235
+    ys = [120 + 40 * i - 20 * (kreise - 1) for i in range(kreise)]
+    fliesst = e["fluss"] > 0.01
+    # Masten hinter den Seilen
+    for x in (360, 500, 640):
+        s += _pylon(x, ys, basis)
+    # Norden: Windräder und Sammelleitung zum Umspannwerk
+    for i, (x, h) in enumerate([(25, 70), (80, 88), (135, 70)]):
+        s += (f'<line x1="{x}" y1="{basis}" x2="{x}" y2="{basis - h}" stroke="#7f8c8d" stroke-width="3"/>'
+              f'<g transform="translate({x},{basis - h})"><g class="rotor" style="animation:skrot {1.4 + 0.3 * i}s linear infinite">'
               f'<line x1="0" y1="0" x2="0" y2="-25" stroke="#95a5a6" stroke-width="3"/>'
               f'<line x1="0" y1="0" x2="21.7" y2="12.5" stroke="#95a5a6" stroke-width="3"/>'
               f'<line x1="0" y1="0" x2="-21.7" y2="12.5" stroke="#95a5a6" stroke-width="3"/></g>'
               f'<circle r="3" fill="{DUNKEL}"/></g>')
+    d = f"M 25 {basis - 8} L 196 {basis - 8} L 196 150"
+    s += f'<path d="{d}" fill="none" stroke="#7f8c8d" stroke-width="3"/>' + (f'<path class="fl" d="{d}" fill="none"/>' if e["wunsch"] > 0.01 else "")
+    s += _text(160, basis - 14, namen["mv"], groesse=11, farbe="#566573")
     if e["redispatch"] > 0.05:
-        s += _text(85, 105, namen["abgeregelt"], groesse=13, fett=True, farbe="#c0392b")
-    # Süden: Stadt + Gaskraftwerk
-    for x, h in [(620, 60), (650, 85), (680, 50), (705, 70)]:
-        s += f'<rect x="{x}" y="{215 - h}" width="24" height="{h}" fill="#aab7b8" stroke="{DUNKEL}" stroke-width="1.2"/>'
-    s += (f'<rect x="740" y="175" width="44" height="40" fill="#bdc3c7" stroke="{DUNKEL}" stroke-width="1.2"/>'
-          f'<rect x="768" y="140" width="10" height="36" fill="#95a5a6"/>')
-    if e["gas"] > 0.05:
-        s += _wolken(773, 128, 8)
+        s += _text(80, 105, namen["abgeregelt"], groesse=13, fett=True, farbe="#c0392b")
+    # Sammelschienen
+    s += (f'<line x1="250" y1="{min(ys) - 6}" x2="250" y2="{max(ys) + 6}" stroke="{DUNKEL}" stroke-width="4"/>'
+          f'<line x1="750" y1="{min(ys) - 6}" x2="750" y2="{max(ys) + 6}" stroke="{DUNKEL}" stroke-width="4"/>'
+          f'<line x1="230" y1="120" x2="250" y2="120" stroke="{DUNKEL}" stroke-width="3"/>'
+          f'<line x1="750" y1="120" x2="770" y2="120" stroke="{DUNKEL}" stroke-width="3"/>')
     # Stromkreise
-    ys = [120 + 40 * i - 20 * (kreise - 1) for i in range(kreise)]
     for i, y in enumerate(ys):
-        aus = ausfall and i == kreise - 1
-        if aus:
-            s += (f'<line x1="170" y1="{y}" x2="600" y2="{y}" stroke="#bbb" stroke-width="5" stroke-dasharray="10 8"/>'
-                  + _text(385, y + 7, "✗", groesse=24, fett=True, farbe="#c0392b"))
+        if ausfall and i == kreise - 1:
+            s += (f'<line x1="250" y1="{y}" x2="750" y2="{y}" stroke="#bbb" stroke-width="5" stroke-dasharray="10 8"/>'
+                  + _text(570, y + 7, "✗", groesse=24, fett=True, farbe="#c0392b"))
             continue
         last = e["je_kreis"] / GW_JE_KREIS
         farbe = "#27ae60" if last < 0.7 else ("#e67e22" if last < 0.999 else "#c0392b")
-        d = f"M 170 {y} L 600 {y}"
+        d = f"M 250 {y} L 750 {y}"
         s += f'<path d="{d}" stroke="{farbe}" stroke-width="{4 + 5 * last:.1f}" stroke-linecap="round"/>'
-        if e["fluss"] > 0.01:
+        if fliesst:
             s += f'<path class="fl" d="{d}"/>'
-        s += _text(385, y - 9, f"{fmt(e['je_kreis'], 1)} GW · {last * 100:.0f} %", groesse=12, fett=True, farbe=farbe)
-    s += (_text(85, 245, namen["nord"], groesse=15, fett=True) + _text(85, 263, namen["nord2"], groesse=12)
-          + _text(700, 245, namen["sued"], groesse=15, fett=True) + _text(700, 263, namen["sued2"], groesse=12)
-          + _text(385, 245, namen["mitte"], groesse=12, farbe="#566573"))
+        s += _text(430, y - 9, f"{fmt(e['je_kreis'], 1)} GW · {last * 100:.0f} %", groesse=12, fett=True, farbe=farbe)
+    # Umspannwerke
+    s += _trafo(200, 120, namen["uw"], namen["hoch"], -14) + _trafo(800, 120, namen["uw"], namen["runter"], 14)
+    # Süden: 110 kV zur Stadt, Gaskraftwerk an der Sammelschiene
+    d = f"M 834 120 L 850 120 L 850 {basis - 8} L 990 {basis - 8}"
+    s += f'<path d="{d}" fill="none" stroke="#7f8c8d" stroke-width="3"/><path class="fl" d="{d}" fill="none"/>'
+    s += _text(925, 125, namen["hv"], groesse=11, farbe="#566573")
+    for x, h in [(870, 60), (898, 85), (926, 50), (952, 70)]:
+        s += f'<rect x="{x}" y="{basis - 8 - h}" width="24" height="{h}" fill="#aab7b8" stroke="{DUNKEL}" stroke-width="1.2"/>'
+    s += (f'<rect x="700" y="{basis - 40}" width="40" height="40" fill="#bdc3c7" stroke="{DUNKEL}" stroke-width="1.2"/>'
+          f'<rect x="726" y="{basis - 72}" width="9" height="33" fill="#95a5a6"/>'
+          f'<path d="M 740 {basis - 20} L 750 {basis - 20} L 750 {max(ys) + 6}" fill="none" stroke="#7f8c8d" stroke-width="3"/>')
+    if e["gas"] > 0.05:
+        s += _wolken(730, basis - 84, 7) + f'<path class="fl" d="M 740 {basis - 20} L 750 {basis - 20} L 750 {max(ys) + 6}" fill="none"/>'
+    s += _text(720, basis + 14, namen["gas"], groesse=11, farbe="#566573")
+    s += (_text(100, basis + 32, namen["nord"], groesse=15, fett=True) + _text(100, basis + 50, namen["nord2"], groesse=12)
+          + _text(910, basis + 32, namen["sued"], groesse=15, fett=True) + _text(910, basis + 50, namen["sued2"], groesse=12)
+          + _text(500, basis + 32, namen["mitte"], groesse=12, farbe="#566573"))
     css = "<style>@keyframes skrot{to{transform:rotate(360deg)}}</style>"
-    return _svg(css + s, 800, 275)
+    return _svg(css + f'<g transform="translate(0,-28)">{s}</g>', 1000, 262)
 
 
 # ================================================================================================ Frequenz

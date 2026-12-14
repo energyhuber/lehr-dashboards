@@ -529,17 +529,22 @@ with tabs[2]:
     st.markdown(t("Das Übertragungsnetz bringt Strom über weite Strecken – etwa Windstrom von der Küste zu den Verbrauchern im Süden. "
                   "Jeder Stromkreis kann nur eine bestimmte Leistung tragen, sonst wird das Seil zu heiß. Ist die Leitung voll, "
                   "entsteht ein **Engpass**: Im Norden wird Wind **abgeregelt**, im Süden springt ein **Gaskraftwerk** ein "
-                  "(**Redispatch**).",
+                  "(**Redispatch**). Am Anfang und Ende jeder Leitung sitzt ein **Umspannwerk**: hochtransformieren für wenig "
+                  "Verlust, runtertransformieren für die Verteilung.",
                   "The transmission grid carries power over long distances – e.g. wind power from the coast to consumers in "
                   "the south. Each circuit can only carry a certain power, otherwise the conductor gets too hot. When the "
                   "line is full there is a **bottleneck**: wind is **curtailed** in the north and a **gas plant** in the south "
                   "steps in (**redispatch**)."))
-    c1, c2 = st.columns([1, 2.6])
+    c1, c2, c3, c4 = st.columns(4)
     with c1:
         wind_n = st.slider(t("Wind im Norden (GW)", "Wind in the north (GW)"), 0.0, 12.0, 6.0, 0.5, key="sn_wn")
+    with c2:
         last_s = st.slider(t("Verbrauch im Süden (GW)", "Consumption in the south (GW)"), 2.0, 12.0, 8.0, 0.5, key="sn_ls")
+    with c3:
         kreise = st.slider(t("Parallele Stromkreise", "Parallel circuits"), 1, 4, 3, key="sn_kreise",
                            help=t(f"Je Stromkreis ca. {zahl(N.GW_JE_KREIS, 1)} GW", f"About {zahl(N.GW_JE_KREIS, 1)} GW per circuit"))
+    with c4:
+        st.write("")
         ausf_k = st.toggle(t("Ein Stromkreis fällt aus", "One circuit trips"), key="sn_ausk")
     e_t = N.transport(wind_n, last_s, kreise, ausf_k)
     namen_t = dict(abgeregelt=t(f"abgeregelt {zahl(e_t['redispatch'], 1)} GW", f"curtailed {zahl(e_t['redispatch'], 1)} GW"),
@@ -547,9 +552,11 @@ with tabs[2]:
                                                     f"wind {zahl(wind_n, 1)} GW · load {zahl(N.LAST_NORD, 0)} GW"),
                    sued=t("Süd", "South"), sued2=t(f"Verbrauch {zahl(last_s, 1)} GW · Gas {zahl(e_t['gas'], 1)} GW",
                                                    f"load {zahl(last_s, 1)} GW · gas {zahl(e_t['gas'], 1)} GW"),
-                   mitte=t("380-kV-Leitung, einige hundert km", "380 kV line, several hundred km"))
-    with c2:
-        zeige(N.leitung_svg(e_t, kreise, ausf_k, zahl, namen_t))
+                   mitte=t("380-kV-Freileitung, einige hundert km", "380 kV overhead line, several hundred km"),
+                   uw=t("Umspannwerk", "Substation"), hoch=t("33 → 380 kV hoch", "33 → 380 kV up"),
+                   runter=t("380 → 110 kV runter", "380 → 110 kV down"), mv=t("33 kV", "33 kV"),
+                   hv=t("110 kV → 20 kV → 0,4 kV", "110 kV → 20 kV → 0.4 kV"), gas=t("Gaskraftwerk", "Gas plant"))
+    zeige(N.leitung_svg(e_t, kreise, ausf_k, zahl, namen_t))
     m = st.columns(4)
     m[0].metric(t("Möchte transportiert werden", "Wants to be transported"), f"{zahl(e_t['wunsch'], 1)} GW")
     m[1].metric(t("Leitung schafft", "Line can carry"), f"{zahl(e_t['kap'], 1)} GW")

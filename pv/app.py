@@ -267,6 +267,50 @@ with tab2:
         f"radiative recombination: **Shockley-Queisser limit ≈ 33 %** → record cell 27 % → commercial "
         f"module ≈ 21–23 %. Beyond that requires **tandem cells** (two band gaps stacked)."))
 
+    st.divider()
+    st.subheader(t("Zelltechnologien: Wie viel Dach braucht 1 kWp?", "Cell technologies: how much roof for 1 kWp?"))
+    # Wirkungsgrade nach Quaschning (2019), Tab. 5.1; Zeile „Silizium heute“: Serienmodule 2025
+    TECH = [(t("Silizium heute (TOPCon/HJT)", "Silicon today (TOPCon/HJT)"), 27.3, 22.5, "#f59f00"),
+            (t("Monokristallin (2019)", "Monocrystalline (2019)"), 25.8, 19, "#1c7ed6"),
+            (t("Polykristallin (2019)", "Polycrystalline (2019)"), 22.3, 17, "#4dabf7"),
+            ("CdTe", 22.1, 16, "#7950f2"), ("CIGS", 22.6, 15, "#9775fa"),
+            (t("Amorphes Silizium", "Amorphous silicon"), 14.0, 6, "#adb5bd")]
+    k1, k2 = st.columns([1, 2.4])
+    with k1:
+        dach = st.slider(t("Freie Dachfläche [m²]", "Free roof area [m²]"), 10, 120, 40, 5, key="pv_dach")
+        ertrag = st.slider(t("Spez. Ertrag [kWh/kWp]", "Specific yield [kWh/kWp]"), 700, 1300, 1000, 50, key="pv_spez")
+        st.caption(t("1 kWp = Leistung bei 1.000 W/m² Einstrahlung. Fläche je kWp = 1 / η (in m², η als Anteil).",
+                     "1 kWp = power at 1,000 W/m² irradiance. Area per kWp = 1 / η (in m², η as a fraction)."))
+    namen = [x[0] for x in TECH]
+    flaeche = [100 / x[2] for x in TECH]
+    kwp_d = [dach * x[2] / 100 for x in TECH]
+    with k2:
+        fz = go.Figure()
+        fz.add_trace(go.Bar(y=namen, x=kwp_d, orientation="h", marker_color=[x[3] for x in TECH],
+                            text=[f"{k:.1f} kWp · {k * ertrag / 1000:.1f} MWh/a · {a:.1f} m²/kWp".replace(".", "," if DE else ".")
+                                  for k, a in zip(kwp_d, flaeche)], textposition="auto", showlegend=False))
+        fz.update_layout(height=330, margin=dict(l=10, r=10, t=30, b=10), template="plotly_white",
+                         title=t(f"Was passt auf {dach} m²?", f"What fits on {dach} m²?"),
+                         xaxis_title=t("installierbare Leistung [kWp]", "installable power [kWp]"),
+                         yaxis=dict(autorange="reversed"))
+        st.plotly_chart(fz, use_container_width=True)
+    with st.expander(t("📋 Zelle im Labor → Zelle in Serie → Modul", "📋 Lab cell → production cell → module")):
+        fw = go.Figure()
+        for nm, lab, mod, farbe in TECH:
+            fw.add_trace(go.Scatter(x=[mod, lab], y=[nm, nm], mode="lines+markers", line=dict(color=farbe, width=4),
+                                    marker=dict(size=[12, 12], symbol=["square", "star"]), showlegend=False))
+        fw.update_layout(height=300, margin=dict(l=10, r=10, t=10, b=10), template="plotly_white",
+                         xaxis=dict(title=t("Wirkungsgrad [%]  (■ Modul, ★ Laborrekord Zelle)",
+                                            "efficiency [%]  (■ module, ★ lab record cell)"), range=[0, 30]),
+                         yaxis=dict(autorange="reversed"))
+        st.plotly_chart(fw, use_container_width=True)
+        st.caption(t("Im Modul geht etwas verloren: Abstände zwischen den Zellen, Rahmen, Glas. Konzentratorzellen (Linsen/Spiegel) "
+                     "erreichen > 40 %, sind aber teuer und brauchen direktes Sonnenlicht. Daten: Quaschning (2019), "
+                     "Renewable Energy and Climate Change, Tab. 5.1; Silizium heute: Fraunhofer ISE Photovoltaics Report.",
+                     "Some efficiency is lost in the module: gaps between cells, frame, glass. Concentrator cells (lenses/"
+                     "mirrors) exceed 40 % but are expensive and need direct sunlight. Data: Quaschning (2019), Renewable "
+                     "Energy and Climate Change, Table 5.1; silicon today: Fraunhofer ISE Photovoltaics Report."))
+
 # =========================================================================== 3 Kennlinie & MPP
 with tab3:
     st.markdown(t(
