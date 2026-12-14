@@ -55,6 +55,7 @@ seiten = [
             url_path="erneuerbare"),
     st.Page("seiten/wirtschaftlichkeit.py", title=t("Wirtschaftlichkeit", "Economics"), icon="💶", url_path="wirtschaftlichkeit"),
     st.Page("seiten/strommaerkte.py", title=t("Strommärkte", "Electricity markets"), icon="📈", url_path="strommaerkte"),
+    st.Page("seiten/stromnetz.py", title=t("Stromnetz", "Power grid"), icon="🔌", url_path="stromnetz"),
     st.Page("seiten/quiz.py", title="Quiz", icon="🎯", url_path="quiz"),
 ]
 st.navigation(seiten).run()
