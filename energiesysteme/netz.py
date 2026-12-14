@@ -196,7 +196,7 @@ def frequenz(ausfall_gw, anteil_sync, fcr=True, ffr_gw=0.0, last_gw=300.0, h=5.0
     f = np.empty(n)
     p_fcr = p_ffr = p_afrr = 0.0
     abwurf, abwurf_t = 0.0, None
-    aufz = {"fcr": np.empty(n), "ffr": np.empty(n), "afrr": np.empty(n)}
+    aufz = {k: np.empty(n) for k in ("fcr", "ffr", "afrr", "last", "abwurf", "traeg")}
     fi = f0
     for k in range(n):
         df = fi - f0
@@ -215,6 +215,7 @@ def frequenz(ausfall_gw, anteil_sync, fcr=True, ffr_gw=0.0, last_gw=300.0, h=5.0
         fi = fi + dt * f0 / (2 * e_kin) * p_bilanz
         f[k] = fi
         aufz["fcr"][k], aufz["ffr"][k], aufz["afrr"][k] = p_fcr, p_ffr, p_afrr
+        aufz["last"][k], aufz["abwurf"][k], aufz["traeg"][k] = -d_last * df, abwurf, -p_bilanz
     return tt, f, aufz, abwurf_t
 
 

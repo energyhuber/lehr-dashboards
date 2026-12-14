@@ -1,5 +1,8 @@
 """Abschnitt Stromnetz: E-Technik-Grundlagen, Verteilnetz, Übertragungsnetz. Alle Zahlen sind gerundete Lehrwerte."""
 
+import json
+from pathlib import Path
+
 import numpy as np
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
@@ -8,6 +11,7 @@ import streamlit as st
 import netz as N
 from kurs import de, t
 from schemata import zeige
+import streamlit.components.v1 as components
 
 ORANGE, BLAU, GRUEN, ROT, LILA, GRAU = "#e67e22", "#2e86c1", "#27ae60", "#c0392b", "#8e44ad", "#7f8c8d"
 
@@ -31,12 +35,62 @@ def flaeche(mm2):
     return f"{zahl(mm2 / 1e6, 1)} m²"
 
 
+ANIM_CSS = """<style>
+ html,body{margin:0;font-family:sans-serif;overflow:hidden}
+ .bar{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px 0;align-items:center;font-size:13px}
+ .bar button{border:1px solid #ced4da;background:#fff;border-radius:6px;padding:5px 10px;cursor:pointer;font-size:13px}
+ .bar button:hover{background:#f1f3f5}
+ .bar button.on{background:#ffd43b;border-color:#f59f00;font-weight:bold}
+ canvas{width:100%;display:block;border-radius:10px;border:1px solid #e9ecef}
+</style>"""
+
+
+def _js(name):
+    return (Path(__file__).parent.parent / "anim" / name).read_text(encoding="utf-8")
+
+
+def netzweg_animation():
+    L = dict(locale="de-DE" if de() else "en-US", pause="Pause",
+             frueher=t("Früher: Kraftwerk → Haus", "Past: power plant → house"),
+             mittag=t("Heute mittags: PV & Wind speisen zurück", "Today at noon: PV & wind feed back"),
+             abend=t("Heute abends", "Today in the evening"),
+             gen=t("Generator", "Generator"), hoes=t("Höchstspannung", "Extra-high voltage"), hs=t("Hochspannung", "High voltage"),
+             ms=t("Mittelspannung", "Medium voltage"), ns=t("Niederspannung", "Low voltage"),
+             trafo1=t("Maschinentrafo", "Step-up transformer"), uw1=t("Umspannwerk", "Substation"), uw2=t("Umspannwerk", "Substation"),
+             ons=t("Ortsnetzstation", "Local substation"), kw=t("Kraftwerk", "Power plant"), haus=t("Verbraucher", "Consumers"),
+             wind=t("Windpark", "Wind farm"), strom1mw=t("Für 1 MW fließen", "For 1 MW the current is"),
+             vorw=t("→ Richtung Verbraucher", "→ towards the consumers"), rueck=t("← Rückspeisung nach oben", "← reverse flow upwards"),
+             genzeile=t("Generator dreht mit 3000 U/min = 50 Hz", "Generator turns at 3000 rpm = 50 Hz"))
+    components.html(ANIM_CSS + '<div id="nbar" class="bar"></div><canvas id="nv" style="height:330px"></canvas>'
+                    "<script>const W = " + json.dumps(dict(L=L)) + ";\n" + _js("netzweg.js") + "</script>", height=330 + 60)
+
+
+def frequenz_animation(tt, f, aufz, ausfall):
+    idx = np.unique(np.concatenate([np.arange(0, 1500, 5), np.arange(1500, len(tt), 50), [len(tt) - 1]]))
+    r = lambda a: [round(float(v), 4) for v in np.asarray(a)[idx]]
+    cfg = dict(t=r(tt), f=r(f), ausfall=ausfall, **{k: r(aufz[k]) for k in ("traeg", "last", "fcr", "ffr", "afrr", "abwurf")},
+               L=dict(locale="de-DE" if de() else "en-US", pause="Pause", reset=t("Zurück auf 50 Hz", "Back to 50 Hz"),
+                      ausfall=t(f"Kraftwerk fällt aus ({zahl(ausfall, 1)} GW)", f"Power plant trips ({zahl(ausfall, 1)} GW)"),
+                      pole=[[1, t("2 Pole: Gas/Kohle", "2 poles: gas/coal")], [2, t("4 Pole: Kernkraft", "4 poles: nuclear")],
+                            [14, t("28 Pole: Wasserkraft", "28 poles: hydro")]],
+                      upm=t("U/min", "rpm"), langsam=t("Rotor 100-fach verlangsamt gezeigt", "rotor shown 100× slower"),
+                      normal=t("Normalbetrieb", "normal operation"), zeitraffer=t("Zeitraffer", "time-lapse"),
+                      bilanz=t("Wer deckt die Lücke?", "Who fills the gap?"), fehlt=t("fehlt:", "missing:"),
+                      traeg=t("Schwungmasse", "inertia"), lastreg=t("Last-Selbstregelung", "load self-regulation"),
+                      ffr=t("Batterie", "battery"), fcr=t("Primärregelung", "primary control"),
+                      afrr=t("Sekundärregelung", "secondary control"), abwurf=t("Lastabwurf", "load shedding")))
+    components.html(ANIM_CSS + '<div id="fbar" class="bar"></div><canvas id="fv" style="height:360px"></canvas>'
+                    "<script>const F = " + json.dumps(cfg) + ";\n" + _js("frequenz.js") + "</script>", height=360 + 90)
+
+
 st.title(t("⚡ Stromnetz", "⚡ Power grid"))
 st.caption(t("Vom Ohmschen Gesetz über den Straßenzug bis zum europäischen Verbundnetz. Alle Zahlen sind gerundete Lehrwerte.",
              "From Ohm's law via the street to the European interconnected grid. All numbers are rounded teaching values."))
+st.markdown(t("**Vom Kraftwerk zum Verbraucher**", "**From the power plant to the consumer**"))
+netzweg_animation()
 
 tabs = st.tabs([t("🔌 E-Technik-Grundlagen", "🔌 Electrical basics"), t("🏘️ Verteilnetz", "🏘️ Distribution grid"),
-                t("🗼 Übertragungsnetz", "🗼 Transmission grid")])
+                t("🗼 Übertragungsnetz", "🗼 Transmission grid"), t("〰️ 50 Hz & Regelleistung", "〰️ 50 Hz & balancing")])
 
 # ================================================================================================ E-Technik
 with tabs[0]:
@@ -348,52 +402,6 @@ with tabs[2]:
                          "HVDC is **controllable**: its flow is set, not determined by impedances."))
 
     st.divider()
-    st.subheader(t("Frequenz: das Gleichgewicht in jeder Sekunde", "Frequency: the balance in every second"))
-    st.markdown(t("Erzeugung = Verbrauch → **50 Hz**. Fällt ein Kraftwerk aus, bremst das ganze Netz: Die Energie kommt erst "
-                  "aus den rotierenden **Schwungmassen**, dann springt die **Primärregelung** (FCR, 3 GW in Europa) ein, "
-                  "nach 30 s die **Sekundärregelung** (aFRR).",
-                  "Generation = consumption → **50 Hz**. If a plant trips, the whole grid slows down: energy first comes from "
-                  "rotating **inertia**, then **primary control** (FCR, 3 GW in Europe) kicks in, after 30 s "
-                  "**secondary control** (aFRR)."))
-    c1, c2 = st.columns([1, 2.6])
-    with c1:
-        ausfall = st.slider(t("Kraftwerksausfall (GW)", "Power plant trip (GW)"), 0.5, 10.0, 3.0, 0.5, key="sn_ausf",
-                            help=t("3 GW = Auslegungsstörfall in Kontinentaleuropa", "3 GW = reference incident in continental Europe"))
-        sync = st.slider(t("Anteil Synchronmaschinen (Schwungmasse) %", "Share of synchronous machines (inertia) %"),
-                         10, 100, 70, 5, key="sn_sync",
-                         help=t("Wind, PV und Batterien speisen über Wechselrichter ein und haben keine Schwungmasse.",
-                                "Wind, PV and batteries feed in via inverters and have no inertia."))
-        ffr = st.slider(t("Schnelle Batterieregelung (GW)", "Fast battery response (GW)"), 0.0, 5.0, 0.0, 0.5, key="sn_ffr")
-        fcr = st.toggle(t("Primärregelung aktiv", "Primary control active"), True, key="sn_fcr")
-    tt, f, aufz, abwurf_t = N.frequenz(ausfall, sync / 100, fcr, ffr)
-    fig = go.Figure()
-    fig.add_hrect(y0=48.5, y1=49.0, fillcolor="rgba(192,57,43,.15)", line_width=0)
-    fig.add_hline(y=49.8, line=dict(color=ORANGE, dash="dot"),
-                  annotation_text=t("49,8 Hz: Primärregelung voll aktiv", "49.8 Hz: primary control fully active"),
-                  annotation_position="bottom right")
-    fig.add_hline(y=49.0, line=dict(color=ROT, dash="dash"),
-                  annotation_text=t("49,0 Hz: Lastabwurf beginnt", "49.0 Hz: load shedding starts"),
-                  annotation_position="bottom right")
-    fig.add_scatter(x=tt, y=f, name=t("Frequenz", "frequency"), line=dict(color=BLAU, width=3))
-    if abwurf_t is not None:
-        fig.add_vline(x=abwurf_t, line=dict(color=ROT))
-    fig.update_xaxes(title_text=t("Sekunden nach dem Ausfall", "seconds after the trip"), type="log", range=[-1, np.log10(240)])
-    fig.update_yaxes(title_text="Hz", range=[48.6, 50.1])
-    with c2:
-        st.plotly_chart(layout(fig, 380, showlegend=False), use_container_width=True)
-    i_tief = int(np.argmin(f))
-    m = st.columns(4)
-    rocof = ausfall * 50 / (2 * 5 * sync / 100 * 300)
-    m[0].metric(t("Frequenzabfall zu Beginn", "Initial rate of change"), f"{zahl(rocof, 2)} Hz/s")
-    m[1].metric(t("Tiefster Wert", "Nadir"), f"{zahl(f.min(), 2)} Hz")
-    m[2].metric(t("nach", "after"), f"{zahl(tt[i_tief], 1)} s")
-    m[3].metric(t("Lastabwurf", "Load shedding"), t("ja ⚠️", "yes ⚠️") if abwurf_t is not None else t("nein", "no"))
-    st.caption(t("Weniger Schwungmasse → die Frequenz fällt schneller und tiefer. Abhilfe: schnelle Regelung aus Batterien, "
-                 "netzbildende Wechselrichter, rotierende Phasenschieber. Zeitachse logarithmisch.",
-                 "Less inertia → frequency falls faster and deeper. Remedies: fast battery response, grid-forming "
-                 "inverters, synchronous condensers. Logarithmic time axis."))
-
-    st.divider()
     st.subheader(t("Drehstrom oder Gleichstrom (HGÜ)?", "AC or DC (HVDC)?"))
     c1, c2 = st.columns([1, 2.6])
     with c1:
@@ -434,3 +442,115 @@ with tabs[2]:
               "Bayern und Baden-Württemberg. Offshore-Windparks weit vor der Küste werden fast immer per HGÜ angeschlossen.",
               "**Examples:** SuedLink (≈ 700 km, 4 GW, 525 kV, underground cable) brings wind power from Schleswig-Holstein "
               "to Bavaria and Baden-Württemberg. Offshore wind farms far from the coast are almost always connected via HVDC."))
+
+# ================================================================================================ 50 Hz & Regelleistung
+with tabs[3]:
+    st.subheader(t("50 Hz: alle Generatoren drehen im Gleichtakt", "50 Hz: all generators turn in lockstep"))
+    st.markdown(t("Die Netzfrequenz **ist** die Drehzahl der Generatoren: **n = 60 · f / p** (p = Polpaarzahl). Alle "
+                  "Synchrongeneratoren in Kontinentaleuropa sind über das Netz starr gekoppelt – wie **ein riesiges Schwungrad**. "
+                  "Fehlt Leistung, bremst dieses Schwungrad: Die Frequenz sinkt.",
+                  "Grid frequency **is** the rotational speed of the generators: **n = 60 · f / p** (p = pole pairs). All "
+                  "synchronous generators in continental Europe are rigidly coupled through the grid – like **one giant "
+                  "flywheel**. If power is missing, this flywheel slows down: the frequency drops."))
+    c1, c2 = st.columns([1, 3])
+    with c1:
+        ausfall = st.slider(t("Kraftwerksausfall (GW)", "Power plant trip (GW)"), 0.5, 10.0, 3.0, 0.5, key="sn_ausf",
+                            help=t("3 GW = Auslegungsstörfall in Kontinentaleuropa", "3 GW = reference incident in continental Europe"))
+        sync = st.slider(t("Anteil Synchronmaschinen (Schwungmasse) %", "Share of synchronous machines (inertia) %"),
+                         10, 100, 70, 5, key="sn_sync",
+                         help=t("Wind, PV und Batterien speisen über Wechselrichter ein und haben keine Schwungmasse.",
+                                "Wind, PV and batteries feed in via inverters and have no inertia."))
+        ffr = st.slider(t("Schnelle Batterieregelung (GW)", "Fast battery response (GW)"), 0.0, 5.0, 0.0, 0.5, key="sn_ffr")
+        fcr = st.toggle(t("Primärregelung aktiv", "Primary control active"), True, key="sn_fcr")
+        st.caption(t("Die Regler gelten für Animation und Diagramme.", "The sliders apply to the animation and the charts."))
+    tt, f, aufz, abwurf_t = N.frequenz(ausfall, sync / 100, fcr, ffr)
+    with c2:
+        frequenz_animation(tt, f, aufz, ausfall)
+
+    st.divider()
+    st.subheader(t("Trägheit: Energie in den rotierenden Massen", "Inertia: energy in the rotating masses"))
+    e_kin = 5 * sync / 100 * 300          # GW·s, H = 5 s, 300 GW Last
+    rocof = ausfall * 50 / (2 * e_kin)
+    t49 = (1 - (49 / 50) ** 2) * e_kin / ausfall
+    c1, c2 = st.columns([1, 2.4])
+    with c1:
+        st.markdown(t("**E = ½ · J · ω²** – ein 1-GW-Turbosatz (ca. 300 t Rotor) speichert bei 3000 U/min rund **5 GJ**: "
+                      "genug, um 1 GW für **5 s** zu liefern (Trägheitskonstante H ≈ 5 s).",
+                      "**E = ½ · J · ω²** – a 1 GW turbine set (approx. 300 t rotor) stores about **5 GJ** at 3000 rpm: "
+                      "enough to supply 1 GW for **5 s** (inertia constant H ≈ 5 s)."))
+        st.metric(t("Schwungmasse im Netz", "Inertia in the grid"), f"{zahl(e_kin)} GW·s",
+                  help=t("H · S: 5 s × Anteil Synchronmaschinen × 300 GW Last", "H · S: 5 s × synchronous share × 300 GW load"))
+        st.metric(t("Frequenzabfall zu Beginn", "Initial rate of change"), f"{zahl(rocof, 2)} Hz/s")
+        st.metric(t("Ohne Regelung bei 49 Hz nach", "Without control at 49 Hz after"), f"{zahl(t49, 1)} s",
+                  help=t("Von 50 auf 49 Hz geben die Rotoren 4 % ihrer Energie ab.", "From 50 to 49 Hz the rotors release 4 % of their energy."))
+    ant = np.arange(10, 101)
+    e_a = 5 * ant / 100 * 300
+    fig = make_subplots(specs=[[{"secondary_y": True}]])
+    fig.add_scatter(x=ant, y=ausfall * 50 / (2 * e_a), name=t("Frequenzabfall zu Beginn (Hz/s)", "initial rate of change (Hz/s)"),
+                    line=dict(color=ROT, width=3))
+    fig.add_scatter(x=ant, y=(1 - (49 / 50) ** 2) * e_a / ausfall, name=t("Zeit bis 49 Hz ohne Regelung (s)", "time to 49 Hz without control (s)"),
+                    line=dict(color=BLAU, width=3), secondary_y=True)
+    fig.add_vline(x=sync, line=dict(color=GRAU, dash="dot"))
+    fig.update_xaxes(title_text=t("Anteil Synchronmaschinen (%)", "share of synchronous machines (%)"), autorange="reversed")
+    fig.update_yaxes(title_text="Hz/s", rangemode="tozero")
+    fig.update_yaxes(title_text="s", secondary_y=True, rangemode="tozero")
+    with c2:
+        st.plotly_chart(layout(fig, 340, title=t(f"Mehr Wind & PV → weniger Schwungmasse (Ausfall {zahl(ausfall, 1)} GW)",
+                                                 f"More wind & PV → less inertia ({zahl(ausfall, 1)} GW trip)")),
+                        use_container_width=True)
+
+    st.divider()
+    st.subheader(t("Regelleistung: drei Stufen nacheinander", "Balancing reserves: three stages in sequence"))
+    k = st.columns(3)
+    k[0].warning(t("**Primärregelung (FCR)**\n\n⏱ voll nach **30 s**\n\n🇪🇺 3 GW in Kontinentaleuropa, ca. 0,6 GW aus Deutschland\n\n"
+                   "Jedes beteiligte Kraftwerk / jede Batterie misst die Frequenz selbst und regelt proportional nach.",
+                   "**Primary control (FCR)**\n\n⏱ fully active after **30 s**\n\n🇪🇺 3 GW in continental Europe, approx. 0.6 GW from Germany\n\n"
+                   "Every participating plant / battery measures the frequency itself and responds proportionally."))
+    k[1].info(t("**Sekundärregelung (aFRR)**\n\n⏱ voll nach **5 min**\n\n🇩🇪 ca. ± 2 GW\n\n"
+                "Der Übertragungsnetzbetreiber gleicht seine Regelzone automatisch aus und bringt die Frequenz auf 50 Hz zurück.",
+                "**Secondary control (aFRR)**\n\n⏱ fully active after **5 min**\n\n🇩🇪 approx. ± 2 GW\n\n"
+                "The TSO automatically balances its control area and restores 50 Hz."))
+    k[2].success(t("**Minutenreserve (mFRR)**\n\n⏱ voll nach **12,5 min**\n\n🇩🇪 ca. ± 1 GW\n\n"
+                   "Löst die Sekundärregelung ab, damit sie für den nächsten Fall wieder frei ist. Danach: Bilanzkreise.",
+                   "**Tertiary reserve (mFRR)**\n\n⏱ fully active after **12.5 min**\n\n🇩🇪 approx. ± 1 GW\n\n"
+                   "Relieves secondary control so it is free for the next event. After that: balancing groups."))
+    st.caption(t("Regelleistung wird in Auktionen beschafft (regelleistung.net). Zahlen gerundet.",
+                 "Balancing reserves are procured in auctions (regelleistung.net). Numbers rounded."))
+    fig = make_subplots(2, 1, shared_xaxes=True, vertical_spacing=0.07, row_heights=[0.5, 0.5])
+    fig.add_hrect(y0=48.5, y1=49.0, fillcolor="rgba(192,57,43,.15)", line_width=0, row=1, col=1)
+    fig.add_hline(y=49.8, line=dict(color=ORANGE, dash="dot"), row=1, col=1,
+                  annotation_text=t("49,8 Hz: Primärregelung voll aktiv", "49.8 Hz: primary control fully active"),
+                  annotation_position="bottom right")
+    fig.add_hline(y=49.0, line=dict(color=ROT, dash="dash"), row=1, col=1,
+                  annotation_text=t("49,0 Hz: Lastabwurf beginnt", "49.0 Hz: load shedding starts"),
+                  annotation_position="bottom right")
+    fig.add_scatter(x=tt, y=f, name=t("Frequenz", "frequency"), line=dict(color="#2c3e50", width=3), row=1, col=1)
+    teile = [("traeg", t("Schwungmasse", "inertia"), "#95a5a6"), ("last", t("Last-Selbstregelung", "load self-regulation"), "#d5dbdb"),
+             ("ffr", t("Batterie (schnell)", "battery (fast)"), LILA), ("fcr", t("Primärregelung", "primary control"), ORANGE),
+             ("afrr", t("Sekundärregelung", "secondary control"), BLAU), ("abwurf", t("Lastabwurf", "load shedding"), ROT)]
+    for key, name, farbe in teile:
+        if key in ("ffr", "abwurf") and aufz[key].max() <= 0:
+            continue
+        fig.add_scatter(x=tt, y=np.maximum(aufz[key], 0), name=name, stackgroup="p", line=dict(width=0.5, color=farbe),
+                        fillcolor=farbe, row=2, col=1)
+    fig.add_hline(y=ausfall, line=dict(color=ROT, dash="dash"), row=2, col=1,
+                  annotation_text=t(f"Ausfall {zahl(ausfall, 1)} GW", f"trip {zahl(ausfall, 1)} GW"), annotation_position="top left")
+    if abwurf_t is not None:
+        fig.add_vline(x=abwurf_t, line=dict(color=ROT))
+    fig.update_xaxes(type="log", range=[-1, np.log10(240)])
+    fig.update_xaxes(title_text=t("Sekunden nach dem Ausfall (logarithmisch)", "seconds after the trip (logarithmic)"), row=2, col=1)
+    fig.update_yaxes(title_text="Hz", range=[48.6, 50.1], row=1, col=1)
+    fig.update_yaxes(title_text="GW", range=[0, max(ausfall * 1.3, 1)], row=2, col=1)
+    st.plotly_chart(layout(fig, 560, legend=dict(orientation="h", y=-0.12)), use_container_width=True)
+    i_tief = int(np.argmin(f))
+    m = st.columns(4)
+    m[0].metric(t("Tiefster Wert", "Nadir"), f"{zahl(f.min(), 2)} Hz")
+    m[1].metric(t("nach", "after"), f"{zahl(tt[i_tief], 1)} s")
+    m[2].metric(t("Frequenz nach 4 min", "Frequency after 4 min"), f"{zahl(f[-1], 2)} Hz")
+    m[3].metric(t("Lastabwurf", "Load shedding"), t("ja ⚠️", "yes ⚠️") if abwurf_t is not None else t("nein", "no"))
+    st.caption(t("Erst liefert die Schwungmasse (grau) – die Rotoren werden langsamer. Dann übernimmt die Primärregelung, "
+                 "nach 30 s die Sekundärregelung, die die Frequenz zurück auf 50 Hz holt. Weniger Schwungmasse → die Frequenz "
+                 "fällt schneller und tiefer. Abhilfe: schnelle Batterien, netzbildende Wechselrichter, rotierende Phasenschieber.",
+                 "First the inertia supplies power (grey) – the rotors slow down. Then primary control takes over, after 30 s "
+                 "secondary control brings the frequency back to 50 Hz. Less inertia → frequency falls faster and deeper. "
+                 "Remedies: fast batteries, grid-forming inverters, synchronous condensers."))
