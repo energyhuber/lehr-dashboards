@@ -6,7 +6,7 @@ Alle Zahlen sind gerundete Lehrwerte zur Veranschaulichung (keine Netzplanung).
 import numpy as np
 
 from kurs import t
-from schemata import DUNKEL, _haus, _mast, _svg, _text
+from schemata import DUNKEL, _haus, _mast, _svg, _text, _wolken
 
 RHO_AL = 0.0286          # Ω·mm²/m
 SPANNUNGEN = [0.4, 20, 110, 380]   # kV
@@ -108,78 +108,61 @@ def aufnahme_wb(**kw):
     return best
 
 
-# ================================================================================================ Lastfluss im Dreieck
-LEITUNGEN = [("N", "W"), ("W", "S"), ("N", "S")]
+# ================================================================================================ Punkt zu Punkt (Nord → Süd)
+LAST_NORD = 3.0          # GW eigener Verbrauch im Norden
+GW_JE_KREIS = 1.5        # GW, die ein 380-kV-Stromkreis dauerhaft sicher trägt (Lehrwert)
 
 
-def lastfluss(p_n, p_w, hgue=0.0, ausfall=None):
-    """DC-Lastfluss, alle Reaktanzen gleich. Süd ist Bilanzknoten (Last = p_n + p_w). Flüsse in GW (+ = Richtung wie in LEITUNGEN)."""
-    b = {l: (0.0 if l == ausfall else 1.0) for l in LEITUNGEN}
-    pn = p_n - hgue
-    B = np.array([[b[("N", "W")] + b[("N", "S")], -b[("N", "W")]],
-                  [-b[("N", "W")], b[("N", "W")] + b[("W", "S")]]])
-    th_n, th_w = np.linalg.solve(B, [pn, p_w])
-    return {("N", "W"): b[("N", "W")] * (th_n - th_w), ("W", "S"): b[("W", "S")] * th_w,
-            ("N", "S"): b[("N", "S")] * th_n}
+def transport(wind, last_sued, kreise, ausfall):
+    """Gibt dict: Wunsch-Transport, möglicher Transport, Fluss, Abregelung (Redispatch), Gas im Süden, (n-1)-Reserve."""
+    wunsch = min(max(wind - LAST_NORD, 0.0), last_sued)
+    aktiv = kreise - (1 if ausfall else 0)
+    kap = GW_JE_KREIS * aktiv
+    fluss = min(wunsch, kap)
+    return dict(wunsch=wunsch, kap=kap, aktiv=aktiv, fluss=fluss, redispatch=wunsch - fluss, gas=last_sued - fluss,
+                n1_ok=wunsch <= GW_JE_KREIS * (kreise - 1), je_kreis=fluss / aktiv if aktiv else 0.0)
 
 
-def n_minus_1(p_n, p_w, hgue, kap):
-    """Schlimmste Auslastung über alle Einzelausfälle: (Auslastung, ausgefallene Leitung, überlastete Leitung)."""
-    schlimm = (0.0, None, None)
-    for aus in LEITUNGEN:
-        f = lastfluss(p_n, p_w, hgue, aus)
-        for l, v in f.items():
-            if l != aus and abs(v) / kap > schlimm[0]:
-                schlimm = (abs(v) / kap, aus, l)
-    return schlimm
-
-
-KNOTEN = {"N": (260, 70), "W": (90, 300), "S": (430, 300)}
-
-
-def dreieck_svg(fluss, kap, ausfall, hgue, namen):
+def leitung_svg(e, kreise, ausfall, fmt, namen):
+    """Nord (Wind) links, Süd (Stadt + Gaskraftwerk) rechts, dazwischen parallele 380-kV-Stromkreise."""
     s = ""
-    for l in LEITUNGEN:
-        (x1, y1), (x2, y2) = KNOTEN[l[0]], KNOTEN[l[1]]
-        if l == ausfall:
-            s += (f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="#bbb" stroke-width="4" stroke-dasharray="8 8"/>'
-                  + _text((x1 + x2) / 2, (y1 + y2) / 2 + 5, "✗", groesse=26, fett=True, farbe="#c0392b"))
+    # Norden: Windräder
+    for i, (x, h) in enumerate([(30, 70), (88, 88), (146, 70)]):
+        s += (f'<line x1="{x}" y1="215" x2="{x}" y2="{215 - h}" stroke="#7f8c8d" stroke-width="3"/>'
+              f'<g transform="translate({x},{215 - h})"><g class="rotor" style="animation:skrot {1.4 + 0.3 * i}s linear infinite">'
+              f'<line x1="0" y1="0" x2="0" y2="-25" stroke="#95a5a6" stroke-width="3"/>'
+              f'<line x1="0" y1="0" x2="21.7" y2="12.5" stroke="#95a5a6" stroke-width="3"/>'
+              f'<line x1="0" y1="0" x2="-21.7" y2="12.5" stroke="#95a5a6" stroke-width="3"/></g>'
+              f'<circle r="3" fill="{DUNKEL}"/></g>')
+    if e["redispatch"] > 0.05:
+        s += _text(85, 105, namen["abgeregelt"], groesse=13, fett=True, farbe="#c0392b")
+    # Süden: Stadt + Gaskraftwerk
+    for x, h in [(620, 60), (650, 85), (680, 50), (705, 70)]:
+        s += f'<rect x="{x}" y="{215 - h}" width="24" height="{h}" fill="#aab7b8" stroke="{DUNKEL}" stroke-width="1.2"/>'
+    s += (f'<rect x="740" y="175" width="44" height="40" fill="#bdc3c7" stroke="{DUNKEL}" stroke-width="1.2"/>'
+          f'<rect x="768" y="140" width="10" height="36" fill="#95a5a6"/>')
+    if e["gas"] > 0.05:
+        s += _wolken(773, 128, 8)
+    # Stromkreise
+    ys = [120 + 40 * i - 20 * (kreise - 1) for i in range(kreise)]
+    for i, y in enumerate(ys):
+        aus = ausfall and i == kreise - 1
+        if aus:
+            s += (f'<line x1="170" y1="{y}" x2="600" y2="{y}" stroke="#bbb" stroke-width="5" stroke-dasharray="10 8"/>'
+                  + _text(385, y + 7, "✗", groesse=24, fett=True, farbe="#c0392b"))
             continue
-        f = fluss[l]
-        last = abs(f) / kap
-        farbe = "#27ae60" if last < 0.7 else ("#e67e22" if last <= 1.0 else "#c0392b")
-        if f < 0:
-            x1, y1, x2, y2 = x2, y2, x1, y1
-        d = f"M {x1} {y1} L {x2} {y2}"
-        s += (f'<path d="{d}" stroke="{farbe}" stroke-width="{4 + 2.2 * abs(f):.1f}" stroke-linecap="round"/>'
-              f'<path class="fl" d="{d}"/>')
-        mx, my = (x1 + x2) / 2, (y1 + y2) / 2
-        dx, dy = x2 - x1, y2 - y1
-        n = np.hypot(dx, dy)
-        ux, uy = dx / n, dy / n
-        # Pfeilspitze in Flussrichtung, Beschriftung seitlich versetzt
-        s += (f'<polygon points="{mx + 14 * ux},{my + 14 * uy} {mx - 8 * ux - 9 * uy},{my - 8 * uy + 9 * ux} '
-              f'{mx - 8 * ux + 9 * uy},{my - 8 * uy - 9 * ux}" fill="{DUNKEL}"/>')
-        ox, oy = -uy * 30, ux * 30
-        if (mx + ox - 260) ** 2 + (my + oy - 220) ** 2 < (mx - ox - 260) ** 2 + (my - oy - 220) ** 2:
-            ox, oy = -ox, -oy      # nach außen
-        s += _text(mx + ox, my + oy, f"{abs(f):.1f} GW".replace(".", "," if t("de", "en") == "de" else "."),
-                   groesse=15, fett=True, farbe=farbe)
-        s += _text(mx + ox, my + oy + 16, f"{last * 100:.0f} %", groesse=12, farbe=farbe)
-    if hgue > 0:
-        d = "M 272 80 Q 500 110 442 288"
-        s += (f'<path d="{d}" fill="none" stroke="#8e44ad" stroke-width="{3 + 1.5 * hgue:.1f}" stroke-dasharray="2 0"/>'
-              f'<path class="fl" d="{d}"/>'
-              + _text(470, 150, t("HGÜ", "HVDC"), groesse=14, fett=True, farbe="#8e44ad")
-              + _text(470, 167, f"{hgue:.1f} GW".replace(".", "," if t("de", "en") == "de" else "."), groesse=13,
-                      farbe="#8e44ad"))
-    for k, (x, y) in KNOTEN.items():
-        s += (f'<circle cx="{x}" cy="{y}" r="24" fill="#fff" stroke="{DUNKEL}" stroke-width="3"/>'
-              + _text(x, y + 6, k, groesse=17, fett=True))
-        dy = -34 if k == "N" else 46
-        for i, zeile in enumerate(namen[k]):
-            s += _text(x, y + dy + i * 16 - (16 * (len(namen[k]) - 1) if k == "N" else 0), zeile, groesse=13)
-    return _svg(s, 520, 380)
+        last = e["je_kreis"] / GW_JE_KREIS
+        farbe = "#27ae60" if last < 0.7 else ("#e67e22" if last < 0.999 else "#c0392b")
+        d = f"M 170 {y} L 600 {y}"
+        s += f'<path d="{d}" stroke="{farbe}" stroke-width="{4 + 5 * last:.1f}" stroke-linecap="round"/>'
+        if e["fluss"] > 0.01:
+            s += f'<path class="fl" d="{d}"/>'
+        s += _text(385, y - 9, f"{fmt(e['je_kreis'], 1)} GW · {last * 100:.0f} %", groesse=12, fett=True, farbe=farbe)
+    s += (_text(85, 245, namen["nord"], groesse=15, fett=True) + _text(85, 263, namen["nord2"], groesse=12)
+          + _text(700, 245, namen["sued"], groesse=15, fett=True) + _text(700, 263, namen["sued2"], groesse=12)
+          + _text(385, 245, namen["mitte"], groesse=12, farbe="#566573"))
+    css = "<style>@keyframes skrot{to{transform:rotate(360deg)}}</style>"
+    return _svg(css + s, 800, 275)
 
 
 # ================================================================================================ Frequenz

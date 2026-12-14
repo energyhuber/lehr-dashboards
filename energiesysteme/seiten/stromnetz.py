@@ -88,22 +88,23 @@ def frequenz_animation(dp, sync, fcr, ffr):
     L = dict(locale="de-DE" if de() else "en-US", pause="Pause", reset=t("Zurück auf 50 Hz", "Back to 50 Hz"),
              ausfall=t(f"Kraftwerk fällt aus ({zahl(dp, 1)} GW)", f"Power plant trips ({zahl(dp, 1)} GW)"),
              lastweg=t(f"Großverbraucher fällt weg ({zahl(dp, 1)} GW)", f"Large load disconnects ({zahl(dp, 1)} GW)"),
-             pole=[[1, t("2 Pole: Gas/Kohle", "2 poles: gas/coal")], [2, t("4 Pole: Kernkraft", "4 poles: nuclear")],
-                   [14, t("28 Pole: Wasserkraft", "28 poles: hydro")]],
              erzeugung=t("Erzeugung", "Generation"), verbrauch=t("Verbrauch", "Consumption"),
              erzeugung_basis=t("Kraftwerke, Wind, PV", "plants, wind, PV"), verbrauch_basis=t("Haushalte, Industrie", "homes, industry"),
              chip_ausfall=t("Ausfall", "trip"), chip_lastweg=t("Last weg", "load gone"),
              fcr=t("Primär", "primary"), ffr=t("Batterie", "battery"), afrr=t("Sekundär", "secondary"),
              lastreg=t("Selbstregelung", "self-regulation"), abwurf=t("Lastabwurf", "load shedding"),
-             gleich=t("⚖️ Gleichgewicht", "⚖️ In balance"), mangel=t("Zu wenig Erzeugung:", "Too little generation:"),
-             ueberschuss=t("Zu viel Erzeugung:", "Too much generation:"),
-             bremst=t("Rotoren bremsen ab", "rotors slow down"), beschl=t("Rotoren beschleunigen", "rotors speed up"),
-             konstant=t("Drehzahl konstant", "constant speed"), upm=t("U/min", "rpm"),
-             schwung=t("rotierende Masse = Energiespeicher · 100× verlangsamt", "rotating mass = energy store · shown 100× slower"),
+             gleich=t("⚖️ Gleichgewicht → 50 Hz", "⚖️ In balance → 50 Hz"), mangel=t("Es fehlen {x} GW → Frequenz sinkt", "{x} GW missing → frequency falls"),
+             ueberschuss=t("{x} GW zu viel → Frequenz steigt", "{x} GW too much → frequency rises"),
+             masse=t("Rotierende Masse", "Rotating mass"),
+             energie_raus=t("Masse gibt Drehenergie ab", "mass releases kinetic energy"),
+             energie_rein=t("Masse nimmt Energie auf", "mass absorbs energy"),
+             bremst=t("⬇ wird langsamer", "⬇ slows down"), beschl=t("⬆ wird schneller", "⬆ speeds up"),
+             konstant=t("dreht gleichmäßig", "turns steadily"), upm=t("U/min", "rpm"),
+             ueberhoeht=t("Drehzahländerung 40-fach überhöht gezeigt", "speed change shown 40× exaggerated"),
              normal=t("Normalbetrieb", "normal operation"), zeitraffer=t("Zeitraffer", "time-lapse"),
              netzfrequenz=t("Netzfrequenz", "Grid frequency"),
-             st0=t("Erzeugung = Verbrauch → die Waage ist im Gleichgewicht, alle Generatoren drehen mit 50 Hz.",
-                   "Generation = consumption → the balance is level, all generators turn at 50 Hz."),
+             st0=t("Erzeugung = Verbrauch → Gleichgewicht, alle Generatoren drehen mit 50 Hz. Drück oben auf ⚡ oder 🔌!",
+                   "Generation = consumption → balance, all generators turn at 50 Hz. Press ⚡ or 🔌 above!"),
              st1a=t("Ungleichgewicht! Die fehlende Leistung kommt sofort aus der Drehenergie – die Rotoren bremsen ab.",
                     "Imbalance! The missing power comes instantly from kinetic energy – the rotors slow down."),
              st1l=t("Ungleichgewicht! Die überschüssige Leistung geht in die Drehenergie – die Rotoren beschleunigen.",
@@ -117,6 +118,25 @@ def frequenz_animation(dp, sync, fcr, ffr):
     cfg = dict(szen=szen, dp=dp, basis=300.0, ekin=5 * sync / 100 * 300, L=L)
     components.html(ANIM_CSS + '<div id="fbar" class="bar"></div><canvas id="fv" style="height:380px"></canvas>'
                     "<script>const F = " + json.dumps(cfg) + ";\n" + _js("frequenz.js") + "</script>", height=380 + 90)
+
+
+def wechsel_animation():
+    L = dict(dc=t("🔋 Gleichstrom", "🔋 Direct current"), ac=t("〰️ Wechselstrom", "〰️ Alternating current"),
+             tdc=t("🔋 Trafo mit Gleichstrom", "🔋 Transformer with DC"), tac=t("〰️ Trafo mit Wechselstrom", "〰️ Transformer with AC"),
+             fliessen=t("Ladungen fließen stetig im Kreis", "charges flow steadily round the loop"),
+             pendeln=t("Ladungen pendeln hin und her", "charges swing back and forth"),
+             info_dc=t("Batterie, PV-Modul, HGÜ: Strom immer in eine Richtung, Lampe leuchtet gleichmäßig.",
+                       "Battery, PV module, HVDC: current always in one direction, lamp lights steadily."),
+             info_ac=t("Steckdose: 50-mal pro Sekunde Richtungswechsel (hier 100× verlangsamt) – die Lampe leuchtet trotzdem.",
+                       "Socket: changes direction 50 times per second (here 100× slower) – the lamp still lights."),
+             magnet=t("Magnetfeld im Eisenkern", "magnetic field in the iron core"),
+             primaer=t("Primärseite (viele Windungen)", "primary (many turns)"), sekundaer=t("Sekundärseite", "secondary"),
+             trafo_ok=t("Wechselndes Magnetfeld → Spannung auf der anderen Seite ✓", "Changing field → voltage on the other side ✓"),
+             trafo_nichts=t("Konstantes Magnetfeld → auf der anderen Seite kommt nichts an ✗", "Constant field → nothing arrives on the other side ✗"),
+             oszi=t("Oszilloskop: Spannung über der Zeit", "Oscilloscope: voltage over time"),
+             u1=t("Quelle", "source"), u2=t("Sekundärseite", "secondary"), zeit=t("Zeit →", "time →"))
+    components.html(ANIM_CSS + '<div id="sbar" class="bar"></div><canvas id="sv" style="height:320px"></canvas>'
+                    "<script>const S = " + json.dumps(dict(L=L)) + ";\n" + _js("wechsel.js") + "</script>", height=320 + 60)
 
 
 st.title(t("⚡ Stromnetz", "⚡ Power grid"))
@@ -169,13 +189,19 @@ with tabs[0]:
                  "and the loss falls with the **square** of the current (P_L = R · I²)."))
 
     st.divider()
-    st.subheader(t("Wechselstrom: Wirk- und Blindleistung", "Alternating current: active and reactive power"))
-    st.markdown(t("**Wechselstrom** wechselt **50-mal pro Sekunde** die Richtung. Sein großer Vorteil: Mit einem "
-                  "**Transformator** lässt sich die Spannung einfach hoch- und heruntersetzen (U₁ / U₂ = N₁ / N₂ Windungen) – "
-                  "die Grundlage für das Hochspannungsnetz. Dafür kommt etwas Neues dazu: die **Blindleistung**.",
-                  "**Alternating current** changes direction **50 times per second**. Its big advantage: with a "
-                  "**transformer** the voltage can easily be stepped up and down (U₁ / U₂ = N₁ / N₂ turns) – the basis of "
-                  "the high-voltage grid. Something new comes with it: **reactive power**."))
+    st.subheader(t("Vom Gleichstrom zum Wechselstrom", "From direct to alternating current"))
+    st.markdown(t("Bei **Gleichstrom** fließen die Ladungen immer in eine Richtung. Bei **Wechselstrom** pendeln sie nur hin und "
+                  "her – **50-mal pro Sekunde**. Energie kommt trotzdem an: Die Lampe leuchtet in beiden Richtungen. "
+                  "Der große Vorteil zeigt sich am **Transformator**: Nur ein *wechselndes* Magnetfeld erzeugt auf der anderen "
+                  "Seite eine Spannung. So lässt sich Wechselstrom einfach hoch- und heruntertransformieren.",
+                  "With **direct current** the charges always flow in one direction. With **alternating current** they only "
+                  "swing back and forth – **50 times per second**. Energy still arrives: the lamp lights in both directions. "
+                  "The big advantage shows at the **transformer**: only a *changing* magnetic field induces a voltage on the "
+                  "other side. That is why AC is easy to step up and down."))
+    wechsel_animation()
+    st.markdown(t("#### Wirk- und Blindleistung", "#### Active and reactive power"))
+    st.caption(t("Bei Motoren und Kabeln laufen Strom und Spannung nicht im Takt – dann pendelt ein Teil der Energie nur hin und her.",
+                 "With motors and cables, current and voltage are out of step – then part of the energy only swings back and forth."))
     c1, c2, c3 = st.columns([1, 2.2, 1.3])
     with c1:
         phi = st.slider(t("Phasenverschiebung φ (°)", "Phase shift φ (°)"), -90, 90, 30, 5, key="sn_phi")
@@ -496,49 +522,48 @@ with tabs[2]:
     m[1].metric(t("Stromkreislänge 380/220 kV", "Circuit length 380/220 kV"), t("≈ 37.000 km", "≈ 37,000 km"))
     m[2].metric(t("Frequenz", "Frequency"), "50,00 Hz" if de() else "50.00 Hz")
     m[2].caption(t("gleich in ganz Kontinentaleuropa", "the same across continental Europe"))
-    m[3].metric(t("Verbundnetz", "Synchronous area"), t("≈ 400 Mio. Menschen", "≈ 400 million people"))
+    m[3].metric(t("Menschen im Verbundnetz", "People in the synchronous area"), t("≈ 400 Mio.", "≈ 400 m"))
 
     st.divider()
-    st.subheader(t("Strom nimmt jeden Weg: Lastfluss und (n-1)", "Power takes every path: load flow and (n-1)"))
-    st.markdown(t("Strom lässt sich nicht auf eine Leitung schicken – er teilt sich nach dem **Widerstand** auf alle Wege auf. "
-                  "Das Netz muss auch den **Ausfall einer beliebigen Leitung** verkraften (**(n-1)-Kriterium**).",
-                  "Power cannot be sent down one line – it splits over all paths according to their **impedance**. "
-                  "The grid must also survive the **loss of any single line** (**(n-1) criterion**)."))
-    c1, c2, c3 = st.columns([1, 1.5, 1])
+    st.subheader(t("Von A nach B im Großen: Windstrom von Nord nach Süd", "A to B at large scale: wind power from north to south"))
+    st.markdown(t("Das Übertragungsnetz bringt Strom über weite Strecken – etwa Windstrom von der Küste zu den Verbrauchern im Süden. "
+                  "Jeder Stromkreis kann nur eine bestimmte Leistung tragen, sonst wird das Seil zu heiß. Ist die Leitung voll, "
+                  "entsteht ein **Engpass**: Im Norden wird Wind **abgeregelt**, im Süden springt ein **Gaskraftwerk** ein "
+                  "(**Redispatch**).",
+                  "The transmission grid carries power over long distances – e.g. wind power from the coast to consumers in "
+                  "the south. Each circuit can only carry a certain power, otherwise the conductor gets too hot. When the "
+                  "line is full there is a **bottleneck**: wind is **curtailed** in the north and a **gas plant** in the south "
+                  "steps in (**redispatch**)."))
+    c1, c2 = st.columns([1, 2.6])
     with c1:
-        p_n = st.slider(t("Wind im Norden (GW)", "Wind in the north (GW)"), 0.0, 10.0, 6.0, 0.5, key="sn_pn")
-        p_w = st.slider(t("Kraftwerke im Westen (GW)", "Power plants in the west (GW)"), 0.0, 10.0, 2.0, 0.5, key="sn_pw")
-        kap = st.slider(t("Kapazität je Leitung (GW)", "Capacity per line (GW)"), 2.0, 10.0, 5.0, 0.5, key="sn_kap")
-        hgue = st.slider(t("HGÜ Nord → Süd (GW)", "HVDC north → south (GW)"), 0.0, 4.0, 0.0, 0.5, key="sn_hgue")
-        hgue = min(hgue, p_n)
-        opt = {t("keiner", "none"): None, t("Nord–Süd", "north–south"): ("N", "S"),
-               t("Nord–West", "north–west"): ("N", "W"), t("West–Süd", "west–south"): ("W", "S")}
-        aus = opt[st.radio(t("Leitung fällt aus", "Line outage"), list(opt), horizontal=True, key="sn_aus")]
-    fluss = N.lastfluss(p_n, p_w, hgue, aus)
-    knoten_namen = {"N": [t("Nord", "North"), t(f"Wind {zahl(p_n, 1)} GW", f"wind {zahl(p_n, 1)} GW")],
-                    "W": [t("West", "West"), t(f"Kraftwerk {zahl(p_w, 1)} GW", f"plant {zahl(p_w, 1)} GW")],
-                    "S": [t("Süd", "South"), t(f"Last {zahl(p_n + p_w, 1)} GW", f"load {zahl(p_n + p_w, 1)} GW")]}
+        wind_n = st.slider(t("Wind im Norden (GW)", "Wind in the north (GW)"), 0.0, 12.0, 6.0, 0.5, key="sn_wn")
+        last_s = st.slider(t("Verbrauch im Süden (GW)", "Consumption in the south (GW)"), 2.0, 12.0, 8.0, 0.5, key="sn_ls")
+        kreise = st.slider(t("Parallele Stromkreise", "Parallel circuits"), 1, 4, 3, key="sn_kreise",
+                           help=t(f"Je Stromkreis ca. {zahl(N.GW_JE_KREIS, 1)} GW", f"About {zahl(N.GW_JE_KREIS, 1)} GW per circuit"))
+        ausf_k = st.toggle(t("Ein Stromkreis fällt aus", "One circuit trips"), key="sn_ausk")
+    e_t = N.transport(wind_n, last_s, kreise, ausf_k)
+    namen_t = dict(abgeregelt=t(f"abgeregelt {zahl(e_t['redispatch'], 1)} GW", f"curtailed {zahl(e_t['redispatch'], 1)} GW"),
+                   nord=t("Nord", "North"), nord2=t(f"Wind {zahl(wind_n, 1)} GW · Verbrauch {zahl(N.LAST_NORD, 0)} GW",
+                                                    f"wind {zahl(wind_n, 1)} GW · load {zahl(N.LAST_NORD, 0)} GW"),
+                   sued=t("Süd", "South"), sued2=t(f"Verbrauch {zahl(last_s, 1)} GW · Gas {zahl(e_t['gas'], 1)} GW",
+                                                   f"load {zahl(last_s, 1)} GW · gas {zahl(e_t['gas'], 1)} GW"),
+                   mitte=t("380-kV-Leitung, einige hundert km", "380 kV line, several hundred km"))
     with c2:
-        zeige(N.dreieck_svg(fluss, kap, aus, hgue, knoten_namen))
-    schlimm, s_aus, s_l = N.n_minus_1(p_n, p_w, hgue, kap)
-    kurz = {"N": t("Nord", "North"), "W": "West", "S": t("Süd", "South")}
-    with c3:
-        anteil_direkt = abs(fluss[("N", "S")]) / max(p_n - hgue, 1e-9) * 100 if aus is None and p_n - hgue > 0 else None
-        if anteil_direkt is not None:
-            st.metric(t("Nordstrom auf direktem Weg", "Northern power on direct path"), f"{anteil_direkt:.0f} %")
-            st.caption(t("Der Rest fließt über West – ein **Ringfluss**.", "The rest flows via the west – a **loop flow**."))
-        max_last = max(abs(v) for l, v in fluss.items() if l != aus) / kap
-        st.metric(t("Höchste Auslastung jetzt", "Highest loading now"), f"{max_last * 100:.0f} %")
-        if schlimm <= 1:
-            st.success(t("✅ (n-1)-sicher", "✅ (n-1) secure"))
-        else:
-            st.error(t(f"❌ nicht (n-1)-sicher: fällt {kurz[s_aus[0]]}–{kurz[s_aus[1]]} aus, ist {kurz[s_l[0]]}–{kurz[s_l[1]]} "
-                       f"zu {schlimm * 100:.0f} % belastet → Redispatch nötig",
-                       f"❌ not (n-1) secure: if {kurz[s_aus[0]]}–{kurz[s_aus[1]]} fails, {kurz[s_l[0]]}–{kurz[s_l[1]]} "
-                       f"is loaded to {schlimm * 100:.0f} % → redispatch needed"))
-        if hgue > 0:
-            st.caption(t("Die HGÜ ist **steuerbar**: Ihr Fluss wird eingestellt, nicht von Widerständen bestimmt.",
-                         "HVDC is **controllable**: its flow is set, not determined by impedances."))
+        zeige(N.leitung_svg(e_t, kreise, ausf_k, zahl, namen_t))
+    m = st.columns(4)
+    m[0].metric(t("Möchte transportiert werden", "Wants to be transported"), f"{zahl(e_t['wunsch'], 1)} GW")
+    m[1].metric(t("Leitung schafft", "Line can carry"), f"{zahl(e_t['kap'], 1)} GW")
+    m[2].metric("Redispatch", f"{zahl(e_t['redispatch'], 1)} GW",
+                help=t("Wind im Norden abregeln und Gas im Süden hochfahren – kostet Geld und CO₂.",
+                       "Curtail wind in the north and ramp up gas in the south – costs money and CO₂."))
+    m[3].metric(t("(n-1)-sicher?", "(n-1) secure?"), t("ja ✅", "yes ✅") if e_t["n1_ok"] else t("nein ❌", "no ❌"),
+                help=t("Würde der Transport auch noch passen, wenn ein Stromkreis ausfällt?",
+                       "Would the transport still fit if one circuit tripped?"))
+    if e_t["redispatch"] > 0.05:
+        st.warning(t("Engpass! Mehr Leitungen bauen – oder Strom dort verbrauchen bzw. speichern, wo er erzeugt wird "
+                     "(z. B. Elektrolyseur im Norden).",
+                     "Bottleneck! Build more lines – or use or store the power where it is generated "
+                     "(e.g. an electrolyser in the north)."))
 
     st.divider()
     st.subheader(t("Drehstrom oder Gleichstrom (HGÜ)?", "AC or DC (HVDC)?"))
@@ -585,14 +610,14 @@ with tabs[2]:
 # ================================================================================================ 50 Hz & Regelleistung
 with tabs[3]:
     st.subheader(t("50 Hz: eine Waage, die nie kippen darf", "50 Hz: a balance that must never tip"))
-    st.markdown(t("Erzeugung und Verbrauch müssen sich **in jeder Sekunde** die Waage halten. Ob das klappt, zeigt die "
-                  "**Frequenz** – sie ist die Drehzahl aller Generatoren (**n = 60 · f / p**). Fehlt Leistung, liefern die "
-                  "rotierenden Massen ihre Drehenergie und **bremsen ab**; ist zu viel da, **beschleunigen** sie. "
-                  "Dann greift die **Regelleistung** ein und bringt die Waage zurück ins Gleichgewicht.",
-                  "Generation and consumption must balance **every second**. Whether they do is shown by the **frequency** – "
-                  "it is the rotational speed of all generators (**n = 60 · f / p**). If power is missing, the rotating masses "
-                  "give up their kinetic energy and **slow down**; if there is too much, they **speed up**. "
-                  "Then **balancing power** steps in and brings the balance back."))
+    st.markdown(t("Erzeugung und Verbrauch müssen sich **in jeder Sekunde** die Waage halten. Dazwischen sitzt ein Puffer: die "
+                  "**rotierende Masse** aller Generatoren und Turbinen – tausende Tonnen Stahl, die im Takt des Netzes drehen. "
+                  "Fehlt Leistung, holt sich das Netz die Energie aus dieser Masse: Sie **wird langsamer**, die **Frequenz sinkt**. "
+                  "Ist zu viel da, **wird sie schneller**. Dann greift die **Regelleistung** ein und holt die Frequenz zurück.",
+                  "Generation and consumption must balance **every second**. In between sits a buffer: the **rotating mass** "
+                  "of all generators and turbines – thousands of tonnes of steel turning in step with the grid. If power is "
+                  "missing, the grid takes the energy from this mass: it **slows down**, the **frequency drops**. If there is "
+                  "too much, it **speeds up**. Then **balancing power** steps in and brings the frequency back."))
     c1, c2 = st.columns([1, 3])
     with c1:
         ausfall = st.slider(t("Kraftwerksausfall (GW)", "Power plant trip (GW)"), 0.5, 10.0, 3.0, 0.5, key="sn_ausf",
