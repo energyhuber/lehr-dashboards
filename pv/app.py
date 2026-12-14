@@ -490,6 +490,73 @@ with tab4:
                  "synthetic load profile; battery: 90 % round-trip efficiency, max. 0.5 C. Hourly values slightly "
                  "overestimate self-consumption because short load peaks are averaged out."))
 
+@st.cache_data
+def ertrag_raster():
+    w = wetter_c()
+    neig_r, az_r = np.arange(0, 91, 10), np.arange(-180, 181, 15)
+    return neig_r, az_r, np.array([[sim.pv_profil(w, b, a).sum() for a in az_r] for b in neig_r])
+
+
+def sonnenbahn(doy):
+    """Sonnenhöhe und Azimut (0 = Süd, Ost negativ) über den Tag, Ingolstadt, wahre Ortszeit."""
+    h = np.linspace(3, 21, 400)
+    decl = np.radians(23.45) * np.sin(2 * np.pi * (284 + doy) / 365)
+    ha, phi = np.radians(15 * (h - 12)), np.radians(sim.LAT)
+    sin_e = np.sin(phi) * np.sin(decl) + np.cos(phi) * np.cos(decl) * np.cos(ha)
+    az = np.degrees(np.arctan2(np.sin(ha), np.cos(ha) * np.sin(phi) - np.tan(decl) * np.cos(phi)))
+    el = np.degrees(np.arcsin(sin_e))
+    return h, az, el
+
+
+with tab4:
+    st.divider()
+    st.subheader(t("Wohin mit dem Modul? Sonnenbahn, Neigung und Ausrichtung",
+                   "Where to put the module? Sun path, tilt and orientation"))
+    k1, k2 = st.columns(2)
+    with k1:
+        fb = go.Figure()
+        for doy, nm, farbe in [(172, t("21. Juni", "21 June"), "#f59f00"), (80, t("21. März / Sept.", "21 Mar / Sep"), "#40c057"),
+                               (355, t("21. Dezember", "21 December"), "#1c7ed6")]:
+            h, az, el = sonnenbahn(doy)
+            m = el > 0
+            fb.add_trace(go.Scatter(x=az[m], y=el[m], name=nm, line=dict(color=farbe, width=3)))
+            mittag = np.argmax(el)
+            fb.add_trace(go.Scatter(x=[az[mittag]], y=[el[mittag]], mode="markers+text", text=[f"{el[mittag]:.0f}°"],
+                                    textposition="top center", marker=dict(color=farbe, size=9), showlegend=False))
+        fb.update_layout(height=360, margin=dict(l=10, r=10, t=30, b=10), template="plotly_white",
+                         title=t("Sonnenbahn in Ingolstadt", "Sun path in Ingolstadt"),
+                         xaxis=dict(title=t("Azimut [°]  (−90 = Ost, 0 = Süd, +90 = West)", "azimuth [°]  (−90 = east, 0 = south, +90 = west)"),
+                                    range=[-140, 140], dtick=45),
+                         yaxis=dict(title=t("Sonnenhöhe [°]", "sun elevation [°]"), range=[0, 70]),
+                         legend=dict(orientation="h", y=-0.25))
+        st.plotly_chart(fb, use_container_width=True)
+        st.caption(t("Im Sommer steht die Sonne mittags rund 65° hoch und geht im Nordosten auf, im Winter nur 18° – "
+                     "und nur 8 Stunden lang. Flache Module fangen das Sommerlicht, steile das Winterlicht.",
+                     "In summer the sun reaches about 65° at noon and rises in the north-east, in winter only 18° – "
+                     "and only for 8 hours. Flat modules catch summer light, steep ones winter light."))
+    with k2:
+        nr, ar, er = ertrag_raster()
+        rel = er / er.max() * 100
+        fh = go.Figure(go.Contour(x=ar, y=nr, z=rel, colorscale="YlOrRd", contours=dict(start=50, end=100, size=5, showlabels=True,
+                                  labelfont=dict(size=10, color="#333")), colorbar=dict(title="%", thickness=12),
+                                  hovertemplate=t("Azimut %{x}° · Neigung %{y}°: %{z:.0f} %", "azimuth %{x}° · tilt %{y}°: %{z:.0f} %") + "<extra></extra>"))
+        for a in ORIENT[orient]:
+            fh.add_trace(go.Scatter(x=[a], y=[neig], mode="markers", marker=dict(size=16, color="#1c7ed6", symbol="x",
+                                    line=dict(width=2, color="white")), showlegend=False, hoverinfo="skip"))
+        fh.update_layout(height=360, margin=dict(l=10, r=10, t=30, b=10), template="plotly_white",
+                         title=t("Jahresertrag in % vom Optimum (✕ = deine Auswahl oben)", "Annual yield in % of optimum (✕ = your choice above)"),
+                         xaxis=dict(title=t("Ausrichtung [°]  (−90 = Ost, 0 = Süd, +90 = West)", "orientation [°]  (−90 = east, 0 = south, +90 = west)"),
+                                    dtick=45),
+                         yaxis=dict(title=t("Neigung [°]", "tilt [°]")))
+        st.plotly_chart(fh, use_container_width=True)
+        st.caption(t("Der Bereich über 95 % ist breit: Süd ± 45° und 20–45° Neigung sind fast gleich gut. Ost/West verliert "
+                     "nur rund 10–15 %, liefert dafür morgens und abends – gut für den Eigenverbrauch. "
+                     "Darstellung nach Quaschning, Regenerative Energiesysteme (2021), Kap. 2.6.",
+                     "The area above 95 % is wide: south ± 45° and 20–45° tilt are almost equally good. East/west loses only "
+                     "about 10–15 % but delivers in the morning and evening – good for self-consumption. "
+                     "After Quaschning, Regenerative Energiesysteme (2021), ch. 2.6."))
+
+
 # =========================================================================== 5 Energieflüsse
 with tab5:
     st.markdown(t(

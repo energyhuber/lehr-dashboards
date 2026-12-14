@@ -265,12 +265,31 @@ with tabs[2]:
         st.metric(t("typische Turbine", "typical turbine"), typ)
     with c2:
         fig = go.Figure()
-        for name, (h0, h1), farbe in [("Kaplan", (1, 70), "#2e86c1"), ("Francis", (20, 700), "#16a085"), ("Pelton", (200, 2000), "#8e44ad")]:
-            fig.add_scatter(x=[h0, h1, h1, h0, h0], y=[0.5, 0.5, 1.5, 1.5, 0.5], fill="toself", mode="lines",
-                            name=name, line=dict(color=farbe), opacity=0.5)
-        fig.add_vline(x=h, line_color="#c0392b", line_width=3, annotation_text=t("eingestellt", "selected"))
-        layout(fig, 220, xaxis=dict(type="log", title=t("Fallhöhe (m, log.)", "Head (m, log)")), yaxis=dict(visible=False),
-               title=t("Einsatzbereiche der Turbinen (grob)", "Operating ranges of turbines (rough)"))
+        # Einsatzbereiche (grob, nach Herstellerkennfeldern): Durchfluss Q (m³/s) × Fallhöhe H (m)
+        FELD = [("Kaplan", [(1.5, 2), (1000, 2), (1000, 25), (200, 70), (10, 70), (1.5, 30)], "#2e86c1"),
+                ("Francis", [(0.5, 20), (2, 10), (800, 10), (800, 150), (80, 700), (2, 700), (0.5, 300)], "#16a085"),
+                ("Pelton", [(0.05, 100), (5, 100), (50, 400), (50, 1800), (0.05, 1800)], "#8e44ad"),
+                (t("Durchström (Ossberger)", "Cross-flow (Ossberger)"), [(0.03, 2), (10, 2), (10, 15), (1, 200), (0.03, 200)], "#d68910")]
+        for name, pkt, farbe in FELD:
+            xs_, ys_ = zip(*(pkt + [pkt[0]]))
+            fig.add_scatter(x=xs_, y=ys_, fill="toself", mode="lines", name=name, line=dict(color=farbe, width=2), opacity=0.45)
+        qq = np.logspace(-2, 3.3, 60)
+        for p_mw in [0.1, 1, 10, 100, 1000]:
+            hh = p_mw * 1e6 / (0.88 * RHO_W * G * qq)
+            m_ = (hh > 1) & (hh < 2000)
+            fig.add_scatter(x=qq[m_], y=hh[m_], mode="lines", line=dict(color="#7f8c8d", width=1, dash="dot"), showlegend=False,
+                            hoverinfo="skip")
+            fig.add_annotation(x=np.log10(qq[m_][-1] if m_.any() else 1), y=np.log10(max(hh[m_][-1], 1.2)) if m_.any() else 0,
+                               text=f"{zahl(p_mw, 1 if p_mw < 1 else 0)} MW", showarrow=False, font=dict(size=10, color="#7f8c8d"),
+                               xanchor="right", yanchor="bottom")
+        for txt, x_, y_, farbe in [("Pelton", 0.4, 900, "#8e44ad"), ("Francis", 15, 120, "#16a085"), ("Kaplan", 150, 4, "#2e86c1"),
+                                   (t("Durchström", "Cross-flow"), 0.15, 5, "#d68910")]:
+            fig.add_annotation(x=np.log10(x_), y=np.log10(y_), text=f"<b>{txt}</b>", showarrow=False, font=dict(size=13, color=farbe))
+        fig.add_scatter(x=[q], y=[h], mode="markers", marker=dict(size=16, color="#c0392b", symbol="x", line=dict(width=2, color="white")),
+                        name=t("deine Anlage", "your plant"))
+        layout(fig, 400, xaxis=dict(type="log", title=t("Durchfluss Q (m³/s, log.)", "Flow Q (m³/s, log)"), range=[-2, 3.3]),
+               yaxis=dict(type="log", title=t("Fallhöhe H (m, log.)", "Head H (m, log)"), range=[0, 3.3]),
+               title=t("Turbinen-Kennfeld: welche Turbine passt?", "Turbine map: which turbine fits?"))
         st.plotly_chart(fig, width="stretch")
         st.caption(t("Kaplan: Laufwasser, viel Wasser, wenig Gefälle · Francis: mittlere Fallhöhen, auch Pumpspeicher · "
                      "Pelton: Hochdruck im Gebirge, wenig Wasser. Deutschland 2025: 5,4 GW Wasserkraft, 17,8 TWh "
@@ -462,6 +481,38 @@ with tabs[5]:
                      "Planung – vor allem in Bayern (Malm) und am Oberrhein (Bundesverband Geothermie).",
                      "Germany 2026: 442 MW thermal, 47 MW electrical from deep geothermal; 18 plants under construction, 178 "
                      "planned – mainly in Bavaria (Malm) and the Upper Rhine (German Geothermal Association)."))
+    st.subheader(t("Je tiefer, desto heißer", "The deeper, the hotter"))
+    c1, c2 = st.columns([1, 2])
+    with c1:
+        grad = st.slider(t("Temperaturgradient (K je 100 m)", "Temperature gradient (K per 100 m)"), 2.0, 6.0, 3.0, 0.5, key="er_grad",
+                         help=t("Normal ≈ 3 K/100 m. Oberrheingraben und Teile des Molassebeckens deutlich mehr.",
+                                "Normal ≈ 3 K/100 m. Upper Rhine Graben and parts of the Molasse basin considerably more."))
+        tiefe = st.slider(t("Bohrtiefe (m)", "Drilling depth (m)"), 100, 6000, 3000, 100, key="er_tiefe")
+        t_tiefe = 10 + grad * tiefe / 100
+        st.metric(t("Temperatur in dieser Tiefe", "Temperature at this depth"), f"{zahl(t_tiefe)} °C")
+        st.caption(t("Oberflächennah (bis ≈ 400 m): zu kalt zum Heizen – nur mit Wärmepumpe. Ab ≈ 60 °C direkt ins "
+                     "Wärmenetz. Strom lohnt erst ab ≈ 120 °C.",
+                     "Near-surface (to ≈ 400 m): too cold for heating – only with a heat pump. From ≈ 60 °C directly into a "
+                     "heating network. Power only pays off from ≈ 120 °C."))
+    with c2:
+        zz = np.linspace(0, 6000, 121)
+        fig = go.Figure()
+        for g_, nm, farbe in [(3.0, t("normal (3 K/100 m)", "normal (3 K/100 m)"), "#7f8c8d"),
+                              (grad, t("eingestellt", "selected"), "#c0392b")]:
+            fig.add_scatter(x=10 + g_ * zz / 100, y=zz, mode="lines", name=nm, line=dict(color=farbe, width=3,
+                            dash="dot" if nm != t("eingestellt", "selected") else "solid"))
+        for t0, t1, nm, farbe in [(0, 25, t("Wärmepumpe", "Heat pump"), "rgba(52,152,219,.15)"),
+                                  (60, 120, t("Wärmenetz", "District heating"), "rgba(230,126,34,.15)"),
+                                  (120, 250, t("Strom + Wärme", "Power + heat"), "rgba(192,57,43,.12)")]:
+            fig.add_vrect(x0=t0, x1=t1, fillcolor=farbe, line_width=0, annotation_text=nm, annotation_position="top left")
+        fig.add_scatter(x=[t_tiefe], y=[tiefe], mode="markers", marker=dict(size=14, color="#c0392b"), showlegend=False)
+        layout(fig, 380, xaxis=dict(title=t("Temperatur (°C)", "Temperature (°C)"), range=[0, 250]),
+               yaxis=dict(title=t("Tiefe (m)", "Depth (m)"), autorange="reversed"))
+        st.plotly_chart(fig, width="stretch")
+    st.caption(t("Im Oberrheingraben werden in 3.000 m über 150 °C erreicht. Nach Quaschning, Regenerative Energiesysteme "
+                 "(2021), Kap. 8.",
+                 "In the Upper Rhine Graben more than 150 °C is reached at 3,000 m. After Quaschning, Regenerative "
+                 "Energiesysteme (2021), ch. 8."))
     with st.expander(t("👥 Rollenspiel: Geothermie-Heizwerk – bohren oder nicht?", "👥 Role play: geothermal heating plant – drill or not?")):
         st.markdown(t(
             "Eine Stadt im Alpenvorland plant ein geothermisches Heizwerk mit Fernwärmenetz. Rollen: Stadtwerke, "
