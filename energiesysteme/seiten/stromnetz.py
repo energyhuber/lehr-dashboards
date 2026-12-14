@@ -52,35 +52,71 @@ def _js(name):
 def netzweg_animation():
     L = dict(locale="de-DE" if de() else "en-US", pause="Pause",
              frueher=t("Früher: Kraftwerk → Haus", "Past: power plant → house"),
-             mittag=t("Heute mittags: PV & Wind speisen zurück", "Today at noon: PV & wind feed back"),
-             abend=t("Heute abends", "Today in the evening"),
+             mittag=t("☀️ Heute mittags", "☀️ Today at noon"), abend=t("🌙 Heute abends", "🌙 Today in the evening"),
              gen=t("Generator", "Generator"), hoes=t("Höchstspannung", "Extra-high voltage"), hs=t("Hochspannung", "High voltage"),
              ms=t("Mittelspannung", "Medium voltage"), ns=t("Niederspannung", "Low voltage"),
-             trafo1=t("Maschinentrafo", "Step-up transformer"), uw1=t("Umspannwerk", "Substation"), uw2=t("Umspannwerk", "Substation"),
+             trafo1=t("Maschinentrafo", "Step-up transformer"), uw=t("Umspannwerk", "Substation"),
              ons=t("Ortsnetzstation", "Local substation"), kw=t("Kraftwerk", "Power plant"), haus=t("Verbraucher", "Consumers"),
-             wind=t("Windpark", "Wind farm"), strom1mw=t("Für 1 MW fließen", "For 1 MW the current is"),
-             vorw=t("→ Richtung Verbraucher", "→ towards the consumers"), rueck=t("← Rückspeisung nach oben", "← reverse flow upwards"),
-             genzeile=t("Generator dreht mit 3000 U/min = 50 Hz", "Generator turns at 3000 rpm = 50 Hz"))
-    components.html(ANIM_CSS + '<div id="nbar" class="bar"></div><canvas id="nv" style="height:330px"></canvas>'
-                    "<script>const W = " + json.dumps(dict(L=L)) + ";\n" + _js("netzweg.js") + "</script>", height=330 + 60)
+             strom1mw=t("Für 1 MW fließen", "For 1 MW the current is"), vorw=t("→ Richtung Verbraucher", "→ towards the consumers"),
+             genzeile=t("Generator dreht mit 3000 U/min = 50 Hz", "Generator turns at 3000 rpm = 50 Hz"),
+             offen=t("offen", "open"), offshore=t("Offshore-Wind", "Offshore wind"), wind=t("Windpark", "Wind farm"),
+             kwan=t("Gaskraftwerk", "Gas plant"), kwaus=t("Gaskraftwerk (aus)", "Gas plant (off)"),
+             nachbar=t("Ausland", "Abroad"), export=t("Export", "export"), import_=t("Import", "import"),
+             industrie=t("Industrie", "Industry"), pvpark=t("PV-Park", "PV park"), batterie=t("Großbatterie", "Large battery"),
+             laedt=t("lädt", "charging"), entlaedt=t("entlädt", "discharging"),
+             txtmittag1=t("Mittags: Erzeugung überall im Netz", "Noon: generation everywhere in the grid"),
+             txtmittag2=t("Strom fließt auch von unten nach oben und ins Ausland.", "Power also flows upwards and abroad."),
+             txtabend1=t("Abends: Wind, Gas, Batterie, Import", "Evening: wind, gas, battery, imports"),
+             txtabend2=t("Wärmepumpen und E-Autos brauchen viel Strom.", "Heat pumps and EVs need a lot of power."),
+             nsk="0,4 kV" if de() else "0.4 kV", rueckkurz=t("Rückspeisung", "reverse flow"))
+    L["import"] = L.pop("import_")
+    components.html(ANIM_CSS + '<div id="nbar" class="bar"></div><canvas id="nv" style="height:380px"></canvas>'
+                    "<script>const W = " + json.dumps(dict(L=L)) + ";\n" + _js("netzweg.js") + "</script>", height=380 + 60)
+    st.caption(t("Früher floss der Strom wie in einer Einbahnstraße von oben nach unten. Heute ist das Netz ein Geflecht: "
+                 "Wind, PV und Batterien speisen auf allen Ebenen ein, die Richtung wechselt über den Tag.",
+                 "Power used to flow like on a one-way street from top to bottom. Today the grid is a web: wind, PV and "
+                 "batteries feed in at every level, and the direction changes over the day."))
 
 
-def frequenz_animation(tt, f, aufz, ausfall):
-    idx = np.unique(np.concatenate([np.arange(0, 1500, 5), np.arange(1500, len(tt), 50), [len(tt) - 1]]))
-    r = lambda a: [round(float(v), 4) for v in np.asarray(a)[idx]]
-    cfg = dict(t=r(tt), f=r(f), ausfall=ausfall, **{k: r(aufz[k]) for k in ("traeg", "last", "fcr", "ffr", "afrr", "abwurf")},
-               L=dict(locale="de-DE" if de() else "en-US", pause="Pause", reset=t("Zurück auf 50 Hz", "Back to 50 Hz"),
-                      ausfall=t(f"Kraftwerk fällt aus ({zahl(ausfall, 1)} GW)", f"Power plant trips ({zahl(ausfall, 1)} GW)"),
-                      pole=[[1, t("2 Pole: Gas/Kohle", "2 poles: gas/coal")], [2, t("4 Pole: Kernkraft", "4 poles: nuclear")],
-                            [14, t("28 Pole: Wasserkraft", "28 poles: hydro")]],
-                      upm=t("U/min", "rpm"), langsam=t("Rotor 100-fach verlangsamt gezeigt", "rotor shown 100× slower"),
-                      normal=t("Normalbetrieb", "normal operation"), zeitraffer=t("Zeitraffer", "time-lapse"),
-                      bilanz=t("Wer deckt die Lücke?", "Who fills the gap?"), fehlt=t("fehlt:", "missing:"),
-                      traeg=t("Schwungmasse", "inertia"), lastreg=t("Last-Selbstregelung", "load self-regulation"),
-                      ffr=t("Batterie", "battery"), fcr=t("Primärregelung", "primary control"),
-                      afrr=t("Sekundärregelung", "secondary control"), abwurf=t("Lastabwurf", "load shedding")))
-    components.html(ANIM_CSS + '<div id="fbar" class="bar"></div><canvas id="fv" style="height:360px"></canvas>'
-                    "<script>const F = " + json.dumps(cfg) + ";\n" + _js("frequenz.js") + "</script>", height=360 + 90)
+def frequenz_animation(dp, sync, fcr, ffr):
+    szen = {}
+    for name, vorz in (("aus", 1), ("last", -1)):
+        tt, f, aufz, _ = N.frequenz(vorz * dp, sync / 100, fcr, ffr)
+        idx = np.unique(np.concatenate([np.arange(0, 1500, 5), np.arange(1500, len(tt), 50), [len(tt) - 1]]))
+        r = lambda a: [round(float(v), 4) for v in np.asarray(a)[idx]]
+        szen[name] = dict(t=r(tt), f=r(f), **{k: r(aufz[k]) for k in ("traeg", "last", "fcr", "ffr", "afrr", "abwurf")})
+    L = dict(locale="de-DE" if de() else "en-US", pause="Pause", reset=t("Zurück auf 50 Hz", "Back to 50 Hz"),
+             ausfall=t(f"Kraftwerk fällt aus ({zahl(dp, 1)} GW)", f"Power plant trips ({zahl(dp, 1)} GW)"),
+             lastweg=t(f"Großverbraucher fällt weg ({zahl(dp, 1)} GW)", f"Large load disconnects ({zahl(dp, 1)} GW)"),
+             pole=[[1, t("2 Pole: Gas/Kohle", "2 poles: gas/coal")], [2, t("4 Pole: Kernkraft", "4 poles: nuclear")],
+                   [14, t("28 Pole: Wasserkraft", "28 poles: hydro")]],
+             erzeugung=t("Erzeugung", "Generation"), verbrauch=t("Verbrauch", "Consumption"),
+             erzeugung_basis=t("Kraftwerke, Wind, PV", "plants, wind, PV"), verbrauch_basis=t("Haushalte, Industrie", "homes, industry"),
+             chip_ausfall=t("Ausfall", "trip"), chip_lastweg=t("Last weg", "load gone"),
+             fcr=t("Primär", "primary"), ffr=t("Batterie", "battery"), afrr=t("Sekundär", "secondary"),
+             lastreg=t("Selbstregelung", "self-regulation"), abwurf=t("Lastabwurf", "load shedding"),
+             gleich=t("⚖️ Gleichgewicht", "⚖️ In balance"), mangel=t("Zu wenig Erzeugung:", "Too little generation:"),
+             ueberschuss=t("Zu viel Erzeugung:", "Too much generation:"),
+             bremst=t("Rotoren bremsen ab", "rotors slow down"), beschl=t("Rotoren beschleunigen", "rotors speed up"),
+             konstant=t("Drehzahl konstant", "constant speed"), upm=t("U/min", "rpm"),
+             schwung=t("rotierende Masse = Energiespeicher · 100× verlangsamt", "rotating mass = energy store · shown 100× slower"),
+             normal=t("Normalbetrieb", "normal operation"), zeitraffer=t("Zeitraffer", "time-lapse"),
+             netzfrequenz=t("Netzfrequenz", "Grid frequency"),
+             st0=t("Erzeugung = Verbrauch → die Waage ist im Gleichgewicht, alle Generatoren drehen mit 50 Hz.",
+                   "Generation = consumption → the balance is level, all generators turn at 50 Hz."),
+             st1a=t("Ungleichgewicht! Die fehlende Leistung kommt sofort aus der Drehenergie – die Rotoren bremsen ab.",
+                    "Imbalance! The missing power comes instantly from kinetic energy – the rotors slow down."),
+             st1l=t("Ungleichgewicht! Die überschüssige Leistung geht in die Drehenergie – die Rotoren beschleunigen.",
+                    "Imbalance! The surplus power goes into kinetic energy – the rotors speed up."),
+             st2=t("Primärregelung: Kraftwerke und Batterien messen die Frequenz und regeln innerhalb von 30 s nach.",
+                   "Primary control: plants and batteries measure the frequency and respond within 30 s."),
+             st3=t("Sekundärregelung: Der Netzbetreiber holt die Frequenz zurück auf 50 Hz.",
+                   "Secondary control: the grid operator brings the frequency back to 50 Hz."),
+             st4=t("Wieder im Gleichgewicht bei 50 Hz – die Primärregelung ist frei für den nächsten Fall.",
+                   "Back in balance at 50 Hz – primary control is free for the next event."))
+    cfg = dict(szen=szen, dp=dp, basis=300.0, ekin=5 * sync / 100 * 300, L=L)
+    components.html(ANIM_CSS + '<div id="fbar" class="bar"></div><canvas id="fv" style="height:380px"></canvas>'
+                    "<script>const F = " + json.dumps(cfg) + ";\n" + _js("frequenz.js") + "</script>", height=380 + 90)
 
 
 st.title(t("⚡ Stromnetz", "⚡ Power grid"))
@@ -94,47 +130,52 @@ tabs = st.tabs([t("🔌 E-Technik-Grundlagen", "🔌 Electrical basics"), t("�
 
 # ================================================================================================ E-Technik
 with tabs[0]:
-    st.subheader(t("Warum Hochspannung?", "Why high voltage?"))
-    st.markdown(t("Leistung **P = √3 · U · I** · Verluste im Leiter **P_V = 3 · I² · R**  \n"
-                  "→ doppelte Spannung = halber Strom = **ein Viertel der Verluste**.",
-                  "Power **P = √3 · U · I** · conductor losses **P_L = 3 · I² · R**  \n"
-                  "→ double the voltage = half the current = **a quarter of the losses**."))
+    st.subheader(t("Strom von A nach B", "Power from A to B"))
+    k = st.columns(3)
+    k[0].info(t("**Spannung U** (Volt)\n\nDer „Druck“, der die Ladungen antreibt – wie der Wasserdruck in einem Rohr.",
+                "**Voltage U** (volt)\n\nThe “pressure” that drives the charges – like water pressure in a pipe."))
+    k[1].info(t("**Strom I** (Ampere)\n\nWie viel Ladung pro Sekunde fließt – wie die Wassermenge pro Sekunde.",
+                "**Current I** (ampere)\n\nHow much charge flows per second – like the amount of water per second."))
+    k[2].info(t("**Widerstand R** (Ohm)\n\nWas den Strom bremst – wie ein enges Rohr.\n\n**U = R · I**  ·  **P = U · I**",
+                "**Resistance R** (ohm)\n\nWhat slows the current – like a narrow pipe.\n\n**U = R · I**  ·  **P = U · I**"))
+    st.markdown(t("**Gleichstrom:** Die Ladungen fließen immer in dieselbe Richtung – wie bei Batterie und PV-Modul. "
+                  "Die Leitung ist selbst ein Widerstand: An ihr **fällt Spannung ab** und sie **wird warm**.",
+                  "**Direct current:** charges always flow in the same direction – as with a battery or PV module. "
+                  "The cable itself is a resistance: **voltage drops** across it and it **heats up**."))
     c1, c2 = st.columns([1, 2.6])
     with c1:
-        p_mw = st.select_slider(t("Leistung (MW)", "Power (MW)"), [0.01, 0.1, 1, 10, 100, 1000], value=100,
-                                key="sn_p")
-        l_km = st.slider(t("Entfernung (km)", "Distance (km)"), 1, 500, 100, key="sn_l")
-        a_mm2 = st.select_slider(t("Querschnitt Aluminiumleiter (mm²)", "Aluminium conductor cross-section (mm²)"),
-                                 [50, 150, 240, 500, 1000], value=500, key="sn_a")
-        st.caption(t("Drehstrom, cos φ = 1, nur ohmsche Verluste.", "Three-phase, cos φ = 1, ohmic losses only."))
-    strom, anteil, a_noetig = N.leitungsverluste(p_mw, l_km, a_mm2, N.SPANNUNGEN)
-    namen = ["0,4 kV" if de() else "0.4 kV", "20 kV", "110 kV", "380 kV"]
-    farben = [GRUEN, BLAU, ORANGE, ROT]
-    fig = make_subplots(1, 2, subplot_titles=(t("Verluste mit deinem Leiter", "Losses with your conductor"),
-                                              t("Querschnitt für 5 % Verlust", "Cross-section for 5 % loss")))
-    txt = [(f"{zahl(v * 100, 1 if v < 0.1 else 0)} %" if v < 1 else t("> 100 %<br>unmöglich", "> 100 %<br>impossible"))
-           for v in anteil]
-    fig.add_bar(x=namen, y=np.minimum(anteil, 1) * 100, marker_color=farben, text=txt, textposition="outside",
-                customdata=strom, hovertemplate="%{x}: I = %{customdata:,.0f} A<extra></extra>", row=1, col=1)
-    fig.add_bar(x=namen, y=a_noetig, marker_color=farben, text=[flaeche(a) for a in a_noetig], textposition="outside",
-                row=1, col=2)
-    fig.update_yaxes(type="log", title_text=t("Verlust (%)", "Loss (%)"), range=[-3.3, 2.6], row=1, col=1)
-    fig.update_yaxes(type="log", title_text="mm²", row=1, col=2,
-                     range=[np.log10(max(a_noetig.min(), 1e-3)) - 0.5, np.log10(a_noetig.max()) + 0.9])
+        u_ab = st.select_slider(t("Spannung der Quelle (V)", "Source voltage (V)"), [12, 24, 48, 230, 400, 1000], value=12,
+                                key="sn_ab_u")
+        p_ab = st.select_slider(t("Verbraucher (W)", "Load (W)"), [10, 50, 100, 500, 1000, 2000, 5000], value=500, key="sn_ab_p")
+        l_ab = st.slider(t("Kabellänge (m, einfach)", "Cable length (m, one way)"), 1, 200, 10, key="sn_ab_l")
+        a_ab = st.select_slider(t("Querschnitt Kupfer (mm²)", "Copper cross-section (mm²)"), [0.75, 1.5, 2.5, 6, 16, 50],
+                                value=2.5, key="sn_ab_a")
+        st.caption(t("Der Verbraucher ist für die Spannung der Quelle gebaut (z. B. 500-W-Heizung).",
+                     "The load is built for the source voltage (e.g. a 500 W heater)."))
+    e_ab = N.stromkreis(u_ab, p_ab, l_ab, a_ab)
     with c2:
-        st.plotly_chart(layout(fig, 360, showlegend=False), use_container_width=True)
+        zeige(N.stromkreis_svg(e_ab, u_ab, zahl))
     m = st.columns(4)
-    for i in range(4):
-        m[i].metric(t(f"Strom bei {namen[i]}", f"Current at {namen[i]}"), f"{zahl(strom[i])} A")
-    st.info(t(f"Für {zahl(p_mw, 2 if p_mw < 1 else 0)} MW über {l_km} km bräuchte man bei 0,4 kV einen Aluminiumleiter mit "
-              f"**{flaeche(a_noetig[0])}** Querschnitt – bei 380 kV reichen **{flaeche(a_noetig[3])}**. "
-              "Deshalb wird Strom für weite Wege hochtransformiert.",
-              f"For {zahl(p_mw, 2 if p_mw < 1 else 0)} MW over {l_km} km at 0.4 kV you would need an aluminium conductor of "
-              f"**{flaeche(a_noetig[0])}** cross-section – at 380 kV **{flaeche(a_noetig[3])}** are enough. "
-              "That is why power is stepped up for long distances."))
+    m[0].metric(t("Strom I", "Current I"), f"{zahl(e_ab['i'], 1)} A")
+    m[1].metric(t("Spannung am Verbraucher", "Voltage at the load"), f"{zahl(e_ab['u_last'], 1)} V",
+                f"{zahl((e_ab['u_last'] / u_ab - 1) * 100, 1)} %")
+    m[2].metric(t("Verlust in der Leitung", "Loss in the cable"), f"{zahl(e_ab['p_verl'], 0)} W",
+                f"{zahl(e_ab['p_verl'] / (e_ab['p_verl'] + e_ab['p_last']) * 100, 1)} %", delta_color="inverse")
+    m[3].metric(t("Verbraucher bekommt", "Load receives"), f"{zahl(e_ab['p_last'], 0)} W",
+                f"{zahl((e_ab['p_last'] / p_ab - 1) * 100, 0)} %")
+    st.success(t("💡 Probier 12 V und dann 230 V: Für dieselbe Leistung braucht man bei höherer Spannung viel weniger Strom – "
+                 "und der Verlust sinkt mit dem **Quadrat** des Stroms (P_V = R · I²).",
+                 "💡 Try 12 V and then 230 V: for the same power, a higher voltage needs much less current – "
+                 "and the loss falls with the **square** of the current (P_L = R · I²)."))
 
     st.divider()
     st.subheader(t("Wechselstrom: Wirk- und Blindleistung", "Alternating current: active and reactive power"))
+    st.markdown(t("**Wechselstrom** wechselt **50-mal pro Sekunde** die Richtung. Sein großer Vorteil: Mit einem "
+                  "**Transformator** lässt sich die Spannung einfach hoch- und heruntersetzen (U₁ / U₂ = N₁ / N₂ Windungen) – "
+                  "die Grundlage für das Hochspannungsnetz. Dafür kommt etwas Neues dazu: die **Blindleistung**.",
+                  "**Alternating current** changes direction **50 times per second**. Its big advantage: with a "
+                  "**transformer** the voltage can easily be stepped up and down (U₁ / U₂ = N₁ / N₂ turns) – the basis of "
+                  "the high-voltage grid. Something new comes with it: **reactive power**."))
     c1, c2, c3 = st.columns([1, 2.2, 1.3])
     with c1:
         phi = st.slider(t("Phasenverschiebung φ (°)", "Phase shift φ (°)"), -90, 90, 30, 5, key="sn_phi")
@@ -192,6 +233,46 @@ with tabs[0]:
                  "transformers. The grid is sized for the apparent power S."))
 
     st.divider()
+    st.subheader(t("Warum Hochspannung? Strom über weite Strecken", "Why high voltage? Power over long distances"))
+    st.markdown(t("Leistung **P = √3 · U · I** · Verluste im Leiter **P_V = 3 · I² · R**  \n"
+                  "→ doppelte Spannung = halber Strom = **ein Viertel der Verluste**.",
+                  "Power **P = √3 · U · I** · conductor losses **P_L = 3 · I² · R**  \n"
+                  "→ double the voltage = half the current = **a quarter of the losses**."))
+    c1, c2 = st.columns([1, 2.6])
+    with c1:
+        p_mw = st.select_slider(t("Leistung (MW)", "Power (MW)"), [0.01, 0.1, 1, 10, 100, 1000], value=100,
+                                key="sn_p")
+        l_km = st.slider(t("Entfernung (km)", "Distance (km)"), 1, 500, 100, key="sn_l")
+        a_mm2 = st.select_slider(t("Querschnitt Aluminiumleiter (mm²)", "Aluminium conductor cross-section (mm²)"),
+                                 [50, 150, 240, 500, 1000], value=500, key="sn_a")
+        st.caption(t("Drehstrom, cos φ = 1, nur ohmsche Verluste.", "Three-phase, cos φ = 1, ohmic losses only."))
+    strom, anteil, a_noetig = N.leitungsverluste(p_mw, l_km, a_mm2, N.SPANNUNGEN)
+    namen = ["0,4 kV" if de() else "0.4 kV", "20 kV", "110 kV", "380 kV"]
+    farben = [GRUEN, BLAU, ORANGE, ROT]
+    fig = make_subplots(1, 2, subplot_titles=(t("Verluste mit deinem Leiter", "Losses with your conductor"),
+                                              t("Querschnitt für 5 % Verlust", "Cross-section for 5 % loss")))
+    txt = [(f"{zahl(v * 100, 1 if v < 0.1 else 0)} %" if v < 1 else t("> 100 %<br>unmöglich", "> 100 %<br>impossible"))
+           for v in anteil]
+    fig.add_bar(x=namen, y=np.minimum(anteil, 1) * 100, marker_color=farben, text=txt, textposition="outside",
+                customdata=strom, hovertemplate="%{x}: I = %{customdata:,.0f} A<extra></extra>", row=1, col=1)
+    fig.add_bar(x=namen, y=a_noetig, marker_color=farben, text=[flaeche(a) for a in a_noetig], textposition="outside",
+                row=1, col=2)
+    fig.update_yaxes(type="log", title_text=t("Verlust (%)", "Loss (%)"), range=[-3.3, 2.6], row=1, col=1)
+    fig.update_yaxes(type="log", title_text="mm²", row=1, col=2,
+                     range=[np.log10(max(a_noetig.min(), 1e-3)) - 0.5, np.log10(a_noetig.max()) + 0.9])
+    with c2:
+        st.plotly_chart(layout(fig, 360, showlegend=False), use_container_width=True)
+    m = st.columns(4)
+    for i in range(4):
+        m[i].metric(t(f"Strom bei {namen[i]}", f"Current at {namen[i]}"), f"{zahl(strom[i])} A")
+    st.info(t(f"Für {zahl(p_mw, 2 if p_mw < 1 else 0)} MW über {l_km} km bräuchte man bei 0,4 kV einen Aluminiumleiter mit "
+              f"**{flaeche(a_noetig[0])}** Querschnitt – bei 380 kV reichen **{flaeche(a_noetig[3])}**. "
+              "Deshalb wird Strom für weite Wege hochtransformiert.",
+              f"For {zahl(p_mw, 2 if p_mw < 1 else 0)} MW over {l_km} km at 0.4 kV you would need an aluminium conductor of "
+              f"**{flaeche(a_noetig[0])}** cross-section – at 380 kV **{flaeche(a_noetig[3])}** are enough. "
+              "That is why power is stepped up for long distances."))
+
+    st.divider()
     st.subheader(t("Drehstrom: drei Phasen, kein Rückleiter", "Three-phase: three phases, no return conductor"))
     c1, c2 = st.columns([1, 2.6])
     with c1:
@@ -216,42 +297,39 @@ with tabs[0]:
 
 # ================================================================================================ Verteilnetz
 with tabs[1]:
-    st.subheader(t("Vier Spannungsebenen", "Four voltage levels"))
-    zeige(N.netzebenen_svg())
-    st.caption(t("Früher floss Strom nur von oben nach unten. Heute speisen Wind und PV auf allen Ebenen ein – "
-                 "der Strom fließt auch rückwärts.",
-                 "Power used to flow only from top to bottom. Today wind and PV feed in at every level – "
-                 "power also flows backwards."))
-
-    st.divider()
-    st.subheader(t("Nicht alle kochen gleichzeitig: Gleichzeitigkeit", "Not everyone cooks at once: coincidence"))
+    st.subheader(t("Spannungsabfall: Was am Ende der Leitung ankommt", "Voltage drop: what arrives at the end of the cable"))
+    st.markdown(t("Jedes Kabel hat einen Widerstand. Fließt Strom, ändert sich die Spannung entlang der Leitung: "
+                  "**ΔU ≈ (R · P + X · Q) / U**. **Bezug** → Spannung **sinkt**, **Einspeisung** → Spannung **steigt**. "
+                  "Erlaubt sind am Hausanschluss **230 V ± 10 %**.",
+                  "Every cable has a resistance. When current flows, the voltage changes along the line: "
+                  "**ΔU ≈ (R · P + X · Q) / U**. **Consumption** → voltage **drops**, **feed-in** → voltage **rises**. "
+                  "Allowed at the house connection: **230 V ± 10 %**."))
     c1, c2 = st.columns([1, 2.6])
     with c1:
-        dimm = st.toggle(t("§14a EnWG: Netzbetreiber darf WP & Wallbox auf 4,2 kW dimmen",
-                           "§14a EnWG: DSO may dim heat pump & wallbox to 4.2 kW"), key="sn_dimm")
-        st.caption(t("Spitzenleistung je Haus: Haushalt 12 kW, Wärmepumpe 3 kW, Wallbox 11 kW.",
-                     "Peak per house: household 12 kW, heat pump 3 kW, wallbox 11 kW."))
-    n = np.arange(1, 151)
-    konf = [(t("nur Haushalt", "household only"), False, False, GRAU),
-            (t("+ Wärmepumpe", "+ heat pump"), True, False, ORANGE),
-            (t("+ Wärmepumpe + Wallbox", "+ heat pump + wallbox"), True, True, ROT)]
+        p_sa = st.slider(t("Leistung am Leitungsende (kW)", "Power at the end of the cable (kW)"), 0, 100, 60, 5, key="sn_sa_p")
+        l_sa = st.slider(t("Kabellänge (m)", "Cable length (m)"), 50, 800, 600, 50, key="sn_sa_l")
+        k_sa = st.radio(t("Kabel", "Cable"), list(N.KABEL), horizontal=True, key="sn_sa_k")
+    r_sa = N.KABEL[k_sa][0]
+    x_sa = np.linspace(0, l_sa, 60)
+    du_sa = p_sa * 1e3 * r_sa * x_sa / 1000 / 400 / 400        # bezogen (pu) für 400 V Außenleiter
     fig = go.Figure()
-    anzahl = []
-    for name, wp, wb, farbe in konf:
-        s = N.spitzenlast(n, wp, wb, dimm and wb)
-        fig.add_scatter(x=n, y=s, name=name, line=dict(color=farbe, width=3))
-        anzahl.append(int(n[s <= 380].max()) if (s <= 380).any() else 0)
-    fig.add_scatter(x=n, y=n * 12, name=t("ohne Gleichzeitigkeit (alle 12 kW)", "no coincidence (all 12 kW)"),
-                    line=dict(color=GRAU, dash="dot"))
-    fig.add_hline(y=380, line=dict(color="#2c3e50", dash="dash"),
-                  annotation_text=t("Ortsnetztrafo 400 kVA", "local transformer 400 kVA"), annotation_position="top left")
-    fig.update_xaxes(title_text=t("Anzahl Häuser", "number of houses"))
-    fig.update_yaxes(title_text=t("Spitzenlast gesamt (kW)", "total peak load (kW)"), range=[0, 800])
+    fig.add_hrect(y0=253, y1=262, fillcolor="rgba(192,57,43,.15)", line_width=0)
+    fig.add_hrect(y0=198, y1=207, fillcolor="rgba(192,57,43,.15)", line_width=0)
+    fig.add_hline(y=230, line=dict(color=GRAU, dash="dot"))
+    fig.add_scatter(x=x_sa, y=230 * (1 + du_sa), name=t(f"☀️ PV speist {p_sa} kW ein", f"☀️ PV feeds in {p_sa} kW"),
+                    line=dict(color=ORANGE, width=4))
+    fig.add_scatter(x=x_sa, y=230 * (1 - du_sa), name=t(f"🔌 Verbraucher zieht {p_sa} kW", f"🔌 load draws {p_sa} kW"),
+                    line=dict(color=BLAU, width=4))
+    fig.add_annotation(x=l_sa, y=230 * (1 + du_sa[-1]), text=f"{zahl(230 * (1 + du_sa[-1]), 1)} V", showarrow=False,
+                       xanchor="right", yshift=14, font=dict(color=ORANGE, size=14))
+    fig.add_annotation(x=l_sa, y=230 * (1 - du_sa[-1]), text=f"{zahl(230 * (1 - du_sa[-1]), 1)} V", showarrow=False,
+                       xanchor="right", yshift=-14, font=dict(color=BLAU, size=14))
+    fig.update_xaxes(title_text=t("Entfernung vom Ortsnetztrafo (m)", "distance from the local transformer (m)"))
+    fig.update_yaxes(title_text=t("Spannung (V)", "voltage (V)"), range=[198, 262])
     with c2:
-        st.plotly_chart(layout(fig, 360), use_container_width=True)
-    with c1:
-        for (name, *_), a in zip(konf, anzahl):
-            st.metric(t(f"Häuser je Trafo – {name}", f"Houses per transformer – {name}"), a if a < 150 else "> 150")
+        st.plotly_chart(layout(fig, 340), use_container_width=True)
+    st.caption(t(f"Doppelte Länge oder doppelte Leistung → doppelte Spannungsänderung. Hier: ± {zahl(du_sa[-1] * 100, 1)} % am Ende.",
+                 f"Double the length or double the power → double the voltage change. Here: ± {zahl(du_sa[-1] * 100, 1)} % at the end."))
 
     st.divider()
     st.subheader(t("Ein Straßenzug im Niederspannungsnetz", "A street in the low-voltage grid"))
@@ -349,6 +427,67 @@ with tabs[1]:
             "In medium and high voltage it works better.\n"
             "- **§14a EnWG**: controllable loads get lower grid fees and may be dimmed briefly in return."))
 
+    st.divider()
+    st.subheader(t("Nicht alle kochen gleichzeitig: Gleichzeitigkeit", "Not everyone cooks at once: coincidence"))
+    c1, c2 = st.columns([1, 2.6])
+    with c1:
+        dimm = st.toggle(t("§14a EnWG: Netzbetreiber darf WP & Wallbox auf 4,2 kW dimmen",
+                           "§14a EnWG: DSO may dim heat pump & wallbox to 4.2 kW"), key="sn_dimm")
+        st.caption(t("Spitzenleistung je Haus: Haushalt 12 kW, Wärmepumpe 3 kW, Wallbox 11 kW.",
+                     "Peak per house: household 12 kW, heat pump 3 kW, wallbox 11 kW."))
+    n = np.arange(1, 151)
+    konf = [(t("nur Haushalt", "household only"), False, False, GRAU),
+            (t("+ Wärmepumpe", "+ heat pump"), True, False, ORANGE),
+            (t("+ Wärmepumpe + Wallbox", "+ heat pump + wallbox"), True, True, ROT)]
+    fig = go.Figure()
+    anzahl = []
+    for name, wp, wb, farbe in konf:
+        s = N.spitzenlast(n, wp, wb, dimm and wb)
+        fig.add_scatter(x=n, y=s, name=name, line=dict(color=farbe, width=3))
+        anzahl.append(int(n[s <= 380].max()) if (s <= 380).any() else 0)
+    fig.add_scatter(x=n, y=n * 12, name=t("ohne Gleichzeitigkeit (alle 12 kW)", "no coincidence (all 12 kW)"),
+                    line=dict(color=GRAU, dash="dot"))
+    fig.add_hline(y=380, line=dict(color="#2c3e50", dash="dash"),
+                  annotation_text=t("Ortsnetztrafo 400 kVA", "local transformer 400 kVA"), annotation_position="top left")
+    fig.update_xaxes(title_text=t("Anzahl Häuser", "number of houses"))
+    fig.update_yaxes(title_text=t("Spitzenlast gesamt (kW)", "total peak load (kW)"), range=[0, 800])
+    with c2:
+        st.plotly_chart(layout(fig, 360), use_container_width=True)
+    with c1:
+        for (name, *_), a in zip(konf, anzahl):
+            st.metric(t(f"Häuser je Trafo – {name}", f"Houses per transformer – {name}"), a if a < 150 else "> 150")
+
+    st.divider()
+    st.subheader(t("Netzstruktur: Strahl, Ring, Masche", "Grid structure: radial, ring, meshed"))
+    fehler = st.toggle(t("⚡ Kabelfehler einbauen", "⚡ Add a cable fault"), key="sn_fehler")
+    k = st.columns(3)
+    TOPO = [("strahl", t("Strahlennetz", "Radial grid"),
+             t("Einfach und günstig – typisch im Niederspannungsnetz.", "Simple and cheap – typical for low voltage."),
+             t("Alles hinter dem Fehler bleibt dunkel, bis repariert ist (Stunden).",
+               "Everything behind the fault stays dark until it is repaired (hours).")),
+            ("ring", t("Ringnetz (offen betrieben)", "Ring grid (operated open)"),
+             t("Ring mit offener Trennstelle – typisch in der Mittelspannung.", "Ring with an open switch – typical for medium voltage."),
+             t("Fehlerstück wird abgeschaltet, die Trennstelle geschlossen → nach Minuten wieder Strom.",
+               "The faulty section is isolated, the open switch closed → power back after minutes.")),
+            ("masche", t("Maschennetz", "Meshed grid"),
+             t("Viele Wege und mehrere Einspeisungen – Städte, Hoch- und Höchstspannung.",
+               "Many paths and several feeders – cities, high and extra-high voltage."),
+             t("Der Strom nimmt einfach einen anderen Weg – niemand merkt etwas (n-1).",
+               "Power simply takes another path – nobody notices (n-1)."))]
+    for col, (art, titel, normal, bei_fehler) in zip(k, TOPO):
+        with col:
+            st.markdown(f"**{titel}**")
+            zeige(N.topologie_svg(art, fehler))
+            st.caption(bei_fehler if fehler else normal)
+
+    st.divider()
+    st.subheader(t("Vier Spannungsebenen", "Four voltage levels"))
+    zeige(N.netzebenen_svg())
+    st.caption(t("Früher floss Strom nur von oben nach unten. Heute speisen Wind und PV auf allen Ebenen ein – "
+                 "der Strom fließt auch rückwärts.",
+                 "Power used to flow only from top to bottom. Today wind and PV feed in at every level – "
+                 "power also flows backwards."))
+
 # ================================================================================================ Übertragungsnetz
 with tabs[2]:
     m = st.columns(4)
@@ -445,13 +584,15 @@ with tabs[2]:
 
 # ================================================================================================ 50 Hz & Regelleistung
 with tabs[3]:
-    st.subheader(t("50 Hz: alle Generatoren drehen im Gleichtakt", "50 Hz: all generators turn in lockstep"))
-    st.markdown(t("Die Netzfrequenz **ist** die Drehzahl der Generatoren: **n = 60 · f / p** (p = Polpaarzahl). Alle "
-                  "Synchrongeneratoren in Kontinentaleuropa sind über das Netz starr gekoppelt – wie **ein riesiges Schwungrad**. "
-                  "Fehlt Leistung, bremst dieses Schwungrad: Die Frequenz sinkt.",
-                  "Grid frequency **is** the rotational speed of the generators: **n = 60 · f / p** (p = pole pairs). All "
-                  "synchronous generators in continental Europe are rigidly coupled through the grid – like **one giant "
-                  "flywheel**. If power is missing, this flywheel slows down: the frequency drops."))
+    st.subheader(t("50 Hz: eine Waage, die nie kippen darf", "50 Hz: a balance that must never tip"))
+    st.markdown(t("Erzeugung und Verbrauch müssen sich **in jeder Sekunde** die Waage halten. Ob das klappt, zeigt die "
+                  "**Frequenz** – sie ist die Drehzahl aller Generatoren (**n = 60 · f / p**). Fehlt Leistung, liefern die "
+                  "rotierenden Massen ihre Drehenergie und **bremsen ab**; ist zu viel da, **beschleunigen** sie. "
+                  "Dann greift die **Regelleistung** ein und bringt die Waage zurück ins Gleichgewicht.",
+                  "Generation and consumption must balance **every second**. Whether they do is shown by the **frequency** – "
+                  "it is the rotational speed of all generators (**n = 60 · f / p**). If power is missing, the rotating masses "
+                  "give up their kinetic energy and **slow down**; if there is too much, they **speed up**. "
+                  "Then **balancing power** steps in and brings the balance back."))
     c1, c2 = st.columns([1, 3])
     with c1:
         ausfall = st.slider(t("Kraftwerksausfall (GW)", "Power plant trip (GW)"), 0.5, 10.0, 3.0, 0.5, key="sn_ausf",
@@ -462,10 +603,11 @@ with tabs[3]:
                                 "Wind, PV and batteries feed in via inverters and have no inertia."))
         ffr = st.slider(t("Schnelle Batterieregelung (GW)", "Fast battery response (GW)"), 0.0, 5.0, 0.0, 0.5, key="sn_ffr")
         fcr = st.toggle(t("Primärregelung aktiv", "Primary control active"), True, key="sn_fcr")
-        st.caption(t("Die Regler gelten für Animation und Diagramme.", "The sliders apply to the animation and the charts."))
+        st.caption(t("Die Regler gelten für Animation und Diagramme. In der Animation: Knopf drücken und zuschauen.",
+                     "The sliders apply to the animation and the charts. In the animation: press a button and watch."))
     tt, f, aufz, abwurf_t = N.frequenz(ausfall, sync / 100, fcr, ffr)
     with c2:
-        frequenz_animation(tt, f, aufz, ausfall)
+        frequenz_animation(ausfall, sync, fcr, ffr)
 
     st.divider()
     st.subheader(t("Trägheit: Energie in den rotierenden Massen", "Inertia: energy in the rotating masses"))
@@ -541,7 +683,7 @@ with tabs[3]:
     fig.update_xaxes(title_text=t("Sekunden nach dem Ausfall (logarithmisch)", "seconds after the trip (logarithmic)"), row=2, col=1)
     fig.update_yaxes(title_text="Hz", range=[48.6, 50.1], row=1, col=1)
     fig.update_yaxes(title_text="GW", range=[0, max(ausfall * 1.3, 1)], row=2, col=1)
-    st.plotly_chart(layout(fig, 560, legend=dict(orientation="h", y=-0.12)), use_container_width=True)
+    st.plotly_chart(layout(fig, 580, legend=dict(orientation="h", y=-0.2)), use_container_width=True)
     i_tief = int(np.argmin(f))
     m = st.columns(4)
     m[0].metric(t("Tiefster Wert", "Nadir"), f"{zahl(f.min(), 2)} Hz")

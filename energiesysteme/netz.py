@@ -204,11 +204,11 @@ def frequenz(ausfall_gw, anteil_sync, fcr=True, ffr_gw=0.0, last_gw=300.0, h=5.0
             ziel = 3.0 * min(1.0, max(-1.0, -df / 0.2))
             p_fcr += dt * (ziel - p_fcr) / 7.0
         if ffr_gw > 0:
-            ziel = ffr_gw * min(1.0, max(0.0, -df / 0.2))
+            ziel = ffr_gw * min(1.0, max(-1.0, -df / 0.2))
             p_ffr += dt * (ziel - p_ffr) / 0.4
         if tt[k] > 30:
             p_afrr += dt * 0.25 * (-df) * 3.0       # Sekundärregelung (Integralregler)
-            p_afrr = min(p_afrr, ausfall_gw + 2)
+            p_afrr = min(max(p_afrr, -abs(ausfall_gw) - 2), abs(ausfall_gw) + 2)
         if fi < 49.0 and abwurf == 0.0:
             abwurf, abwurf_t = 0.1 * last_gw, tt[k]
         p_bilanz = -ausfall_gw + p_fcr + p_ffr + p_afrr + abwurf - d_last * df
@@ -292,3 +292,127 @@ def netzebenen_svg():
                            "Circuit length in Germany, rounded  ·  ⚭ = transformer (substation / local substation)"),
                groesse=12, farbe="#7f8c8d")
     return _svg(s, 900, 330)
+
+
+# ================================================================================================ Stromkreis A → B
+RHO_CU = 0.0178          # Ω·mm²/m
+
+
+def stromkreis(u, p_nenn, l_m, a_mm2):
+    """Gleichstromkreis: Quelle U, Verbraucher mit Nennleistung p_nenn bei U, Hin- und Rückleiter je l_m aus Kupfer."""
+    r_last = u ** 2 / p_nenn
+    r_l = 2 * RHO_CU * l_m / a_mm2
+    i = u / (r_last + r_l)
+    return dict(r_last=r_last, r_l=r_l, i=i, u_last=i * r_last, du=i * r_l, p_last=i ** 2 * r_last, p_verl=i ** 2 * r_l)
+
+
+def _zickzack(x0, x1, y, n=6, h=9):
+    pts = [f"{x0},{y}"]
+    for k in range(n):
+        pts.append(f"{x0 + (x1 - x0) * (k + 0.5) / n},{y + (h if k % 2 == 0 else -h)}")
+    pts.append(f"{x1},{y}")
+    return "M " + " L ".join(pts)
+
+
+def stromkreis_svg(e, u, fmt):
+    """Schaltbild Quelle – Leitung – Verbraucher mit Messwerten; Ladungsträger laufen je nach Strom schneller."""
+    dauer = float(np.clip(25 / max(e["i"], 0.01), 0.25, 5))
+    hell = float(np.clip(e["p_last"] / (u ** 2 / e["r_last"]), 0, 1))
+    s = (f'<style>.lad{{fill:none;stroke:#f4d03f;stroke-width:7;stroke-linecap:round;stroke-dasharray:1 17;'
+         f'animation:skfl {dauer:.2f}s linear infinite}}</style>')
+    draht = "M 90 112 L 90 50 L 300 50 M 400 50 L 610 50 L 610 92 M 610 168 L 610 210 L 400 210 M 300 210 L 90 210 L 90 148"
+    s += f'<path d="{draht}" fill="none" stroke="#5d6d7e" stroke-width="6" stroke-linejoin="round"/>'
+    for y in (50, 210):
+        s += f'<path d="{_zickzack(300, 400, y)}" fill="none" stroke="#c0392b" stroke-width="4" stroke-linejoin="round"/>'
+    s += (f'<path class="lad" d="M 90 112 L 90 50 L 610 50 L 610 92"/>'
+          f'<path class="lad" d="M 610 168 L 610 210 L 90 210 L 90 148"/>')
+    # Quelle
+    s += (f'<line x1="62" y1="116" x2="118" y2="116" stroke="{DUNKEL}" stroke-width="4"/>'
+          f'<line x1="74" y1="144" x2="106" y2="144" stroke="{DUNKEL}" stroke-width="8"/>'
+          + _text(128, 112, "+", groesse=18, fett=True) + _text(128, 152, "−", groesse=18, fett=True)
+          + _text(30, 135, f"U = {fmt(u, 0)} V", anker="middle", groesse=15, fett=True))
+    # Verbraucher (Lampe)
+    s += (f'<circle cx="610" cy="130" r="54" fill="#f9e79f" opacity="{0.15 + 0.75 * hell:.2f}"/>'
+          f'<circle cx="610" cy="130" r="36" fill="#fff" stroke="{DUNKEL}" stroke-width="3"/>'
+          f'<path d="M 585 105 L 635 155 M 635 105 L 585 155" stroke="{DUNKEL}" stroke-width="3"/>'
+          + _text(610, 270 - 8, t("Verbraucher", "Load"), groesse=13)
+          + _text(680, 125, f"{fmt(e['u_last'], 1)} V", anker="start", groesse=15, fett=True, farbe="#27ae60")
+          + _text(680, 145, f"{fmt(e['p_last'], 0)} W", anker="start", groesse=13, farbe="#27ae60"))
+    # Leitung
+    s += (_text(350, 28, f"ΔU = {fmt(e['du'] / 2, 2)} V", groesse=13, fett=True, farbe="#c0392b")
+          + _text(350, 242, f"ΔU = {fmt(e['du'] / 2, 2)} V", groesse=13, fett=True, farbe="#c0392b")
+          + _text(350, 122, t("Leitung", "Cable"), groesse=13, fett=True)
+          + _text(350, 140, f"R = {fmt(e['r_l'], 3)} Ω", groesse=13)
+          + _text(350, 158, t(f"Verlust {fmt(e['p_verl'], 0)} W", f"loss {fmt(e['p_verl'], 0)} W"), groesse=13, farbe="#c0392b"))
+    s += (f'<path d="M 190 66 L 230 66" stroke="#e67e22" stroke-width="3"/><polygon points="230,60 242,66 230,72" fill="#e67e22"/>'
+          + _text(216, 88, f"I = {fmt(e['i'], 1 if e['i'] < 100 else 0)} A", groesse=14, fett=True, farbe="#e67e22"))
+    return _svg(s, 760, 270)
+
+
+# ================================================================================================ Netzstrukturen
+def _hausklein(x, y, an):
+    fen = "#f7dc6f" if an else "#5d6d7e"
+    return (f'<rect x="{x - 9}" y="{y - 6}" width="18" height="13" fill="{"#fdebd0" if an else "#d5d8dc"}" stroke="{DUNKEL}" stroke-width="1.2"/>'
+            f'<path d="M {x - 11} {y - 6} L {x} {y - 15} L {x + 11} {y - 6} Z" fill="{"#c0392b" if an else "#7f8c8d"}"/>'
+            f'<rect x="{x - 3}" y="{y - 2}" width="6" height="5" fill="{fen}"/>')
+
+
+def topologie_svg(art, fehler):
+    """art: strahl | ring | masche. fehler: Kabelfehler an einer Stelle ja/nein."""
+    s = ""
+    linie = lambda a, b, farbe="#2e86c1", strich="": (
+        f'<line x1="{a[0]}" y1="{a[1]}" x2="{b[0]}" y2="{b[1]}" stroke="{farbe}" stroke-width="4" {strich}/>')
+    station = lambda x, y: (f'<rect x="{x - 16}" y="{y - 14}" width="32" height="28" rx="4" fill="#fff" stroke="{DUNKEL}" stroke-width="2"/>'
+                            f'<circle cx="{x - 4}" cy="{y}" r="7" fill="none" stroke="{DUNKEL}" stroke-width="1.6"/>'
+                            f'<circle cx="{x + 4}" cy="{y}" r="7" fill="none" stroke="{DUNKEL}" stroke-width="1.6"/>')
+    blitz = lambda x, y: (f'<polygon points="{x - 4},{y - 14} {x + 6},{y - 2} {x},{y - 1} {x + 5},{y + 13} {x - 7},{y + 1} {x - 1},{y}" '
+                          f'fill="#e74c3c" stroke="#922b21" stroke-width="1"/>')
+    if art == "strahl":
+        st0 = (150, 32)
+        a = [(80, 85), (62, 140), (44, 195)]
+        b = [(220, 85), (238, 140), (256, 195)]
+        aus = "#bbb" if fehler else "#2e86c1"      # Fehler zwischen a0 und a1: a1, a2 ohne Strom
+        s += (linie(st0, a[0]) + linie(a[0], a[1], aus) + linie(a[1], a[2], aus)
+              + linie(st0, b[0]) + linie(b[0], b[1]) + linie(b[1], b[2]))
+        if fehler:
+            s += blitz(71, 112)
+        s += station(*st0)
+        for i, p in enumerate(a):
+            s += _hausklein(p[0] - 18, p[1], not (fehler and i > 0))
+        for p in b:
+            s += _hausklein(p[0] + 18, p[1], True)
+    elif art == "ring":
+        st0 = (150, 32)
+        r = [(70, 85), (52, 150), (150, 205), (248, 150), (230, 85)]
+        kette = [st0] + r + [st0]
+        for i in range(len(kette) - 1):
+            p, q = kette[i], kette[i + 1]
+            if (p, q) == (r[2], r[3]):     # Trennstelle
+                s += linie(p, q, "#2e86c1" if fehler else "#85c1e9", "" if fehler else 'stroke-dasharray="6 6"')
+            elif fehler and (p, q) == (r[0], r[1]):
+                s += linie(p, q, "#bbb") + blitz(61, 118)
+            else:
+                s += linie(p, q)
+        mx, my = (r[2][0] + r[3][0]) / 2, (r[2][1] + r[3][1]) / 2
+        s += (f'<rect x="{mx - 7}" y="{my - 7}" width="14" height="14" fill="{"#27ae60" if fehler else "#fff"}" stroke="{DUNKEL}" stroke-width="1.5"/>'
+              + _text(mx + 12, my + 22, t("zu" if fehler else "offen", "closed" if fehler else "open"), groesse=11, farbe="#566573"))
+        s += station(*st0)
+        for p in r:
+            s += _hausklein(p[0] + (-18 if p[0] < 150 else 18 if p[0] > 150 else 0), p[1] + (0 if p[0] != 150 else 20), True)
+    else:
+        st1, st2 = (70, 32), (230, 32)
+        g = [[(50, 100), (150, 100), (250, 100)], [(50, 180), (150, 180), (250, 180)]]
+        kanten = [(st1, g[0][0]), (st1, g[0][1]), (st2, g[0][1]), (st2, g[0][2])]
+        for z in g:
+            kanten += [(z[0], z[1]), (z[1], z[2])]
+        kanten += [(g[0][k], g[1][k]) for k in range(3)]
+        for p, q in kanten:
+            if fehler and (p, q) == (g[0][0], g[0][1]):
+                s += linie(p, q, "#bbb") + blitz(100, 100)
+            else:
+                s += linie(p, q)
+        s += station(*st1) + station(*st2)
+        for z in g:
+            for p in z:
+                s += f'<circle cx="{p[0]}" cy="{p[1]}" r="4" fill="#2e86c1"/>' + _hausklein(p[0] + 16, p[1] + 20, True)
+    return _svg(s, 300, 230)
